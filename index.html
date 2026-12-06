@@ -1,0 +1,902 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>TripPilot 홍콩·마카오</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#050f33"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TripPilot">
+<style>
+/* Layout: 항구도시 야간 관제판 — 상단 지도, 중앙 타임라인, 하단 탭바. 한 손 조작 우선 */
+:root{--bg:#edf1f4;--surface:#fff;--surface2:#e3e9ee;--ink:#13212c;--muted:#566876;--line:#d2dbe2;
+--brand:#0b5f8a;--brand-ink:#fff;--alert:#d3342a;--alert-bg:#fde9e7;--warn:#a85f00;--warn-bg:#fff2dc;--ok:#1b7f55;--ok-bg:#e1f4ea;
+--water:#c6dcea;--land:#eceee6;--route:#0b5f8a;
+--f-body:'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--f-mono:ui-monospace,'SF Mono','Roboto Mono',Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c141b;--surface:#14202a;--surface2:#1d2d3a;--ink:#e4edf3;--muted:#93a6b4;--line:#27394a;
+--brand:#5db6e3;--brand-ink:#07202f;--alert:#ff6b5f;--alert-bg:#3a1b19;--warn:#f0b04c;--warn-bg:#3a2c12;--ok:#52c995;--ok-bg:#12302a;--water:#0f2433;--land:#1b2b34;--route:#5db6e3;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c141b;--surface:#14202a;--surface2:#1d2d3a;--ink:#e4edf3;--muted:#93a6b4;--line:#27394a;
+--brand:#5db6e3;--brand-ink:#07202f;--alert:#ff6b5f;--alert-bg:#3a1b19;--warn:#f0b04c;--warn-bg:#3a2c12;--ok:#52c995;--ok-bg:#12302a;--water:#0f2433;--land:#1b2b34;--route:#5db6e3;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;
+padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 96px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.01em}h2{font-size:15px;margin:0;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sub{margin:0;color:var(--muted);font-size:12px}
+.ibtn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:12px;min-height:34px}
+.ibtn b{background:var(--alert);color:#fff;border-radius:9px;padding:0 6px;margin-left:4px;font-size:11px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tab{display:none;flex-direction:column;gap:12px;min-width:0}.tab.on{display:flex}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:12px;min-height:34px}
+.chip[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.chip small{display:block;font-size:10px;opacity:.8;line-height:1.1}
+.map{height:clamp(230px,38vh,360px);border-radius:12px;overflow:hidden;background:var(--water);border:1px solid var(--line);position:relative}
+.map svg{width:100%;height:100%;display:block}
+.map .note{position:absolute;left:8px;bottom:6px;font-size:10px;color:var(--muted);background:color-mix(in srgb,var(--surface) 80%,transparent);padding:1px 6px;border-radius:6px}
+.land{fill:var(--land);stroke:var(--line);stroke-width:1}
+.lbl{font-size:10px;fill:var(--muted)}
+.me-pulse{animation:pulse 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%{transform:scale(.6);opacity:.7}100%{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.me-pulse{animation:none;opacity:.35}}
+.clock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.clk{font-family:var(--f-mono);font-size:22px;letter-spacing:.02em}
+.clock input[type=range]{flex:1 1 140px;min-width:0;accent-color:var(--brand)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:7px 12px;min-height:38px;font-size:13px}
+.btn.pri{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:500}
+.btn.dng{background:var(--alert-bg);color:var(--alert);border-color:transparent}
+.btn[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+.now{display:flex;flex-direction:column;gap:6px}
+.now .k{font-size:11px;color:var(--muted);letter-spacing:.06em}
+.now .v{font-weight:700;font-size:15px}
+.banner{border-radius:10px;padding:8px 10px;font-weight:500}
+.banner.go{background:var(--alert-bg);color:var(--alert)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.bar{height:6px;background:var(--surface2);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
+ol.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:56px 1fr;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;min-width:0}
+.row.past{opacity:.55}.row.now{border-color:var(--brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 25%,transparent)}
+.row.next{border-color:var(--warn)}.row.dropped{opacity:.5}.row.dropped .tt{text-decoration:line-through}
+.tm{font-family:var(--f-mono);font-size:13px}.tm span{display:block;font-family:var(--f-body);font-size:11px;color:var(--muted)}
+.tt{font-weight:500;display:flex;gap:6px;align-items:flex-start;overflow-wrap:anywhere}
+.dot{flex:0 0 10px;height:10px;border-radius:50%;background:var(--c);margin-top:6px}
+.ms{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
+.tag{font-size:10px;border-radius:6px;padding:0 6px;border:1px solid var(--line);color:var(--muted);line-height:1.6}
+.tag.fx{color:var(--brand);border-color:var(--brand)}.tag.st{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.ex{display:none;margin-top:6px;font-size:12px;border-top:1px dashed var(--line);padding-top:6px}.row.open .ex{display:block}
+.ex p{margin:0 0 6px}.ex .seg{margin-top:4px}
+.mini{font-size:12px;padding:4px 10px;min-height:32px}
+.prop{border:2px solid var(--warn);background:var(--surface)}
+.prop ul,.log ul{margin:6px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.prop li,.log li{font-size:13px;display:flex;gap:6px;align-items:flex-start}
+.pill{flex:0 0 auto;font-size:11px;border-radius:6px;padding:0 6px;background:var(--surface2);color:var(--ink);line-height:1.6}
+.pill.x{background:var(--alert-bg);color:var(--alert)}.pill.m{background:var(--warn-bg);color:var(--warn)}.pill.o{background:var(--ok-bg);color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px;min-height:38px;max-width:100%}
+.sc{display:flex;flex-direction:column;gap:4px}.sc h3{margin:0;font-size:14px;overflow-wrap:anywhere}
+.sc .m{font-size:12px;color:var(--muted)}
+.dist{display:flex;flex-direction:column;gap:6px}
+.stk{display:flex;height:16px;border-radius:5px;overflow:hidden;background:var(--surface2)}.stk i{display:block}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--muted)}.leg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.lv{font-size:11px;border-radius:6px;padding:0 6px}.lv.t{background:var(--alert-bg);color:var(--alert)}.lv.n{background:var(--warn-bg);color:var(--warn)}.lv.e{background:var(--ok-bg);color:var(--ok)}
+.chk{display:flex;gap:10px;align-items:flex-start}.chk input{width:20px;height:20px;margin-top:2px;accent-color:var(--brand);flex:0 0 auto}
+.chk.done .tt2{text-decoration:line-through;color:var(--muted)}
+.due{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;
+padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));z-index:20}
+.tabs div{display:flex;gap:4px;width:100%;max-width:720px}
+.tabs button{flex:1;border:0;background:none;border-radius:8px;padding:8px 2px;font-size:12px;color:var(--muted);min-height:44px}
+.tabs button[aria-selected="true"]{background:var(--surface2);color:var(--ink);font-weight:700}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:13px;z-index:40;max-width:90vw;display:none}
+.help{font-size:12px;color:var(--muted);margin:0}
+a{color:var(--brand)}
+
+/* ── v3 사용자 친화 UI ── */
+body{font-size:15px}
+.wrap{zoom:var(--z,1)}
+.top h1{font-size:20px}.badge{display:inline-block;border-radius:999px;padding:0 8px;font-size:11px;background:var(--surface2);color:var(--muted);margin-right:6px;line-height:1.7}
+.badge.live{background:var(--ok-bg);color:var(--ok);font-weight:700}
+.chip{min-height:44px;padding:6px 14px;font-size:13px}
+.chip small{font-size:11px}
+.hero{background:var(--brand);color:var(--brand-ink);border:0;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.hero .lab{font-size:12px;letter-spacing:.08em;opacity:.85;font-weight:700}
+.hero .big{font-size:21px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.hero .meta{font-size:13px;opacity:.92}
+.hero .bar{background:rgba(255,255,255,.25)}.hero .bar i{background:#fff}
+.hero .go{background:#fff;color:#b3261e;border-radius:10px;padding:8px 10px;font-weight:700}
+.hero .nx{font-size:13px;border-top:1px solid rgba(255,255,255,.25);padding-top:8px;opacity:.95}
+.hbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.hb{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;border-radius:12px;border:1.5px solid rgba(255,255,255,.7);background:transparent;color:inherit;font-weight:700;font-size:14px;text-decoration:none;padding:6px}
+.hb.pri{background:#fff;color:var(--brand);border-color:#fff}
+.hb.wide{grid-column:1/-1;background:rgba(255,255,255,.14)}
+:root[data-theme="dark"] .hero,:root:not([data-theme="light"]) .hero{--x:0}
+.mapcard{padding:8px;display:flex;flex-direction:column;gap:8px}.mapbar{display:flex;gap:8px;flex-wrap:wrap}.mapbar .btn{flex:1 1 150px;text-align:center;text-decoration:none;color:var(--ink);display:flex;align-items:center;justify-content:center}
+.sech{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+.lnk{border:0;background:none;color:var(--brand);font-weight:700;font-size:13px;padding:8px 2px;min-height:40px}
+ol.tl{gap:0}
+.it{display:grid;grid-template-columns:22px 1fr;gap:6px;padding:0;cursor:pointer;min-width:0}
+.it .rail{position:relative}.it .rail::after{content:"";position:absolute;left:9px;top:22px;bottom:-2px;width:2px;background:var(--line)}
+.it:last-child .rail::after{display:none}
+.it .dot{position:absolute;left:3px;top:10px;width:14px;height:14px;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+.it .rb{padding:6px 10px 10px;margin:2px 0;border-radius:12px;min-width:0}
+.it.now .rb{background:var(--surface);border:2px solid var(--brand)}.it.next .rb{background:var(--surface);border:1.5px dashed var(--warn)}
+.it.past{opacity:.55}.it.dropped{opacity:.5}.it.dropped .rn{text-decoration:line-through}
+.r1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rt{font-family:var(--f-mono);font-weight:700;font-size:15px}.rd{font-size:12px;color:var(--muted)}
+.rn{font-size:16px;font-weight:500;margin-top:2px;overflow-wrap:anywhere}.rm{font-size:12px;color:var(--muted);margin-top:2px}
+.bd2{font-size:11px;border-radius:6px;padding:0 7px;line-height:1.7;background:var(--surface2);color:var(--muted)}
+.bd2.now{background:var(--brand);color:var(--brand-ink);font-weight:700}.bd2.fx{background:transparent;border:1px solid var(--brand);color:var(--brand)}.bd2.st{background:var(--warn-bg);color:var(--warn)}
+.it .ex{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px}.it.open .ex{display:block}
+.ex .seg a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+.btn,.ibtn{min-height:44px}.mini{min-height:40px}
+details.card summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}
+details.card[open] summary{margin-bottom:8px}
+.sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}.sheet[hidden]{display:none}
+.sheet .bg{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.sheet .pn{position:relative;width:100%;max-width:720px;background:var(--surface);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;max-height:88vh;overflow:auto}
+.sheet h2{font-size:18px}.sheet h3{margin:0;font-size:13px;color:var(--muted)}
+.sheet .seg .btn{flex:1 1 90px;font-weight:500}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.step{display:flex;gap:10px;font-size:13px;align-items:flex-start}.step b{flex:0 0 22px;height:22px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-size:12px;display:flex;align-items:center;justify-content:center}
+.warnbox{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:13px}
+a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center}
+.rbtn[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+.viewer #sharecard,.viewer #backupcard,.viewer #undo,.viewer #reset,.viewer #trouble,.viewer [data-add],.viewer [data-act]{display:none!important}
+.zbtn[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
+
+/* ── 테마: 딥 네이비 + 로열 블루, 큰 타이포, 둥근 카드 ── */
+:root{--bg:#f4f5f8;--surface:#fff;--surface2:#eceef4;--ink:#0d1117;--muted:#5d6577;--line:#e3e6ee;--brand:#0a4dff;--brand-ink:#fff;--route:#0a4dff;--water:#dbe6ff;--land:#f3f4f7;--nav1:#050f33;--nav2:#0a2a96;--shadow:0 6px 20px rgba(10,30,90,.07)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#070c1c;--surface:#0f1730;--surface2:#18223f;--ink:#eaf0ff;--muted:#9aa8cc;--line:#1f2b4d;--brand:#5b8cff;--brand-ink:#041033;--route:#7ea3ff;--water:#0c1a3d;--land:#121c36;--shadow:none}}
+:root[data-theme="dark"]{--bg:#070c1c;--surface:#0f1730;--surface2:#18223f;--ink:#eaf0ff;--muted:#9aa8cc;--line:#1f2b4d;--brand:#5b8cff;--brand-ink:#041033;--route:#7ea3ff;--water:#0c1a3d;--land:#121c36;--shadow:none}
+body{letter-spacing:-.01em;padding-top:0}
+body::before{background:var(--nav1)}
+.top{margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px))) 4px;padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-left,0px)) 16px;background:linear-gradient(135deg,var(--nav1),var(--nav2));color:#fff;border-radius:0 0 22px 22px;box-shadow:0 8px 24px rgba(5,15,51,.25)}
+.top h1{font-size:24px;font-weight:800;letter-spacing:-.03em;color:#fff}.top h1::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#5b8cff;margin-left:6px;vertical-align:middle}
+.top .sub{color:#b9c7f5}.top .badge{background:rgba(255,255,255,.16);color:#fff}.top .badge.live{background:#1fbf8a;color:#04251a}
+.top .ibtn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;border-radius:999px}
+h2{font-size:17px;font-weight:800;letter-spacing:-.02em}
+.card{border-radius:18px;border:1px solid var(--line);box-shadow:var(--shadow);padding:14px}
+.chip{border-radius:999px;font-weight:600}.chip[aria-pressed="true"]{background:var(--brand);box-shadow:0 4px 12px rgba(10,77,255,.35)}
+.btn{border-radius:12px;font-weight:600}.btn.pri,.btn[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.card.hero{background:linear-gradient(135deg,var(--nav1),var(--nav2) 70%,#3a22a8);color:#fff;border:0;--ink:#fff;--muted:#b9c7f5;--line:rgba(255,255,255,.22);--surface2:rgba(255,255,255,.14);--surface:rgba(255,255,255,.1);--brand:#7ea3ff}
+.card.hero .now .v{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.mapcard{padding:10px}.map{border-radius:14px}
+.tabs{background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(10,30,90,.06)}
+.tabs button[aria-selected="true"]{background:transparent;color:var(--brand);font-weight:800}
+.tabs button[aria-selected="true"] svg{stroke:var(--brand);stroke-width:2.2}
+.row.now,.it.now .rb{border-color:var(--brand)}
+.pill{border-radius:999px;padding:0 8px}
+</style>
+
+<div class="wrap">
+ <header class="top">
+  <div><h1>TripPilot</h1><p class="sub"><span id="mode" class="badge"></span>홍콩·마카오 12/19–12/25<span id="net"></span><span id="syncb"></span> · <b id="vtag"></b></p></div>
+  <div class="seg"><button class="ibtn" id="inst" hidden>앱 설치</button><button class="ibtn" id="bell" aria-label="알림">알림<b id="bc">0</b></button></div>
+ </header>
+ <div class="warnbox" id="vban" hidden>보기 전용입니다. 일정 변경은 편집하는 폰에서만 할 수 있어요.</div>
+ <div id="inbox"></div>
+ <div id="proposal"></div>
+
+ <section class="tab on" id="t-plan">
+  <div class="chips" id="days" role="group" aria-label="날짜 선택"></div>
+  <div class="card hero" id="now"></div>
+  <div class="card mapcard"><div class="map" id="map" aria-label="오늘의 동선 개략 지도"></div>
+   <div class="mapbar"><a class="btn" id="dayroute" target="_blank" rel="noopener">오늘 장소를 구글 지도로</a><button class="btn" id="offhelp">오프라인 지도 준비</button></div></div>
+  <div class="sech"><h2>오늘 일정</h2><span><button class="lnk" id="pastbtn"></button><button class="lnk" id="undo">되돌리기</button></span></div>
+  <ol class="tl" id="tl"></ol>
+  <details class="card" id="simd"><summary>시연·시간 설정</summary>
+   <div class="clock">
+    <span class="clk" id="clk">--</span>
+    <button class="btn pri" id="play">재생</button>
+    <button class="btn" id="live" aria-pressed="false">실시간</button>
+    <select id="spd" aria-label="재생 속도"><option value="5">5분/초</option><option value="10" selected>10분/초</option><option value="30">30분/초</option></select>
+    <input type="range" id="sl" min="0" max="1439" step="5" aria-label="시각 조절">
+    <p class="help" style="flex-basis:100%" id="clkhelp"></p>
+   </div></details>
+ </section>
+
+ <section class="tab" id="t-sight">
+  <div class="chips" id="sfilter"></div>
+  <div id="slist" class="tab on" style="display:flex"></div>
+ </section>
+
+ <section class="tab" id="t-dist">
+  <div class="card"><h2>하루별 일정 분포</h2><p class="help">분 단위 합계. 일정을 바꾸면 바로 다시 계산됩니다. 강도 = (활동+이동) ÷ (활동+이동+식사+숙소+여유)</p>
+   <div class="leg" style="margin-top:8px" id="leg"></div></div>
+  <div id="dlist" class="tab on" style="display:flex"></div>
+ </section>
+
+ <section class="tab" id="t-prep">
+  <div class="card" id="offcard"></div>
+  <div class="card"><h2>예약 완료 티켓</h2><p class="help">결제한 상품입니다. 일정 상세에도 표시됩니다.</p><div id="tklist"></div></div>
+  <div class="card"><h2>예약·준비</h2><p class="help" id="pprog"></p></div>
+  <div class="card"><h2>하루별 길찾기</h2><p class="help">출구·도보·환승 안내입니다. 확인하지 못한 곳은 지도 앱으로 확인하세요.</p><div id="waylist"></div></div>
+  <div class="card"><h2>MTR 이용 안내</h2><p class="help">개찰구·출구·환승 방법입니다.</p><div id="mtrlist"></div></div>
+  <div class="card"><h2>경비 요약</h2><p class="help" id="bhelp"></p><div id="blist"></div></div>
+  <div id="plist" class="tab on" style="display:flex"></div>
+ </section>
+
+ <section class="tab" id="t-more">
+  <div class="card" id="loccard"><h2>동행 위치 공유</h2>
+   <p class="help">켜면 두 폰의 현재 위치가 일정 지도에 함께 표시됩니다. 같은 방 코드를 넣고 둘 다 [켜기]를 누르세요. 앱을 열어 둔 동안만 전송됩니다(폰 화면이 꺼지면 멈출 수 있음).</p>
+   <p style="margin:6px 0"><b id="locst">꺼짐</b></p>
+   <div style="display:grid;gap:6px;margin:6px 0"><input id="locname" maxlength="6" placeholder="내 이름(예: 나, 아내)" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)"><input id="locroom" placeholder="방 코드 (16자 이상)" autocomplete="off" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:12px var(--f-mono)"></div>
+   <div class="seg"><button class="btn" id="locnew">새 방 코드</button><button class="btn" id="loccopy">초대 링크 복사</button><button class="btn" id="locon">켜기</button></div>
+   <div class="warnbox">위치가 공개 중계 서버(ntfy.sh)를 거칩니다. 추측하기 어려운 방 코드를 알아야만 볼 수 있지만, 동행자에게만 보내고 여행이 끝나면 끄세요. 서버에는 최근 위치가 약 12시간 남습니다.</div></div>
+  <div class="card" id="synccard"><h2>동행 연결 (일정 동기화)</h2>
+   <p class="help">설정하면 한쪽이 일정을 바꿀 때 상대 폰도 자동으로 바뀝니다. 인터넷이 끊기면 변경을 모아 두었다가 연결되면 보냅니다. 처음 한 번만 설정하면 됩니다.</p>
+   <p style="margin:6px 0"><b id="sstat">연결 안 됨</b></p>
+   <div class="warnbox">계정·설정 없이 방 코드 하나로 연결됩니다. 방 코드를 아는 사람은 일정을 읽고 바꿀 수 있고, 위치 공유를 켠 폰끼리 위치도 봅니다. 동행자에게만 보내세요. 일정 변경 내용은 공개 중계 서버(ntfy.sh)를 거치며 예약번호는 올라가지 않습니다.</div>
+   <div class="help" style="margin-top:6px">이 폰의 역할</div>
+   <div class="seg" style="margin:4px 0 8px"><button class="btn rbtn" data-role="edit" aria-pressed="true">일정을 바꾸는 폰</button><button class="btn rbtn" data-role="view" aria-pressed="false">보기 전용</button></div>
+   <input id="sdb" type="hidden" value="https://ntfy.sh">
+   <label class="help" for="srm">방 코드</label>
+   <div class="seg" style="margin-bottom:8px"><input id="srm" type="text" autocomplete="off" style="flex:1 1 160px;min-width:0;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:44px"><button class="btn" id="srnew">새 방 코드</button></div>
+   <div class="seg"><button class="btn pri" id="sconn">연결</button><button class="btn" id="sdis">끊기</button><button class="btn" id="sinv">초대 링크 복사</button></div></div>
+  <div class="card" id="sharecard"><h2>동행자와 일정 맞추기</h2>
+   <p class="help">내 폰에서 바꾼 일정과 체크 상태를 링크 하나로 보냅니다. 서버가 없어서 인터넷이 약해도 받는 쪽 앱만 열려 있으면 됩니다.</p>
+   <div class="seg" style="margin-top:8px"><button class="btn pri" id="shsend">변경 보내기</button></div>
+   <p class="help" id="shinfo" style="margin-top:6px"></p>
+   <label class="help" for="shin" style="display:block;margin-top:10px">받은 링크나 글자를 붙여넣기</label>
+   <div class="seg" style="margin-top:4px"><input id="shin" type="text" autocomplete="off" placeholder="카톡으로 받은 링크 붙여넣기" style="flex:1 1 160px;min-width:0;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:44px"><button class="btn" id="shget">받기</button></div>
+   <p class="help" style="margin-top:6px">나중에 받은 변경이 먼저 있던 변경을 덮어씁니다. 받은 뒤에도 "되돌리기"로 이전 일정을 되살릴 수 있어요.</p></div>
+  <div class="card log"><div class="top"><h2>변경 기록</h2><button class="btn mini" id="reset">원안으로 복원</button></div><ul id="log"></ul></div>
+  <div class="card"><h2>글자 크기</h2><div class="seg" style="margin-top:8px"><button class="btn zbtn" data-z="1">보통</button><button class="btn zbtn" data-z="1.15">크게</button><button class="btn zbtn" data-z="1.3">아주 크게</button></div></div>
+  <div class="card" id="updcard"><h2>일정 업데이트</h2><p class="help" id="updv"></p><p class="help">받은 <b>schedule.json</b> 파일을 선택하면 일정·준비·경비가 바로 바뀝니다. 서버에 다시 올릴 필요가 없습니다.</p>
+   <div class="seg" style="margin-top:8px"><button class="btn pri" id="updnow">최신 버전으로 업데이트</button></div><p class="help" id="updmsg"></p>
+   <div class="seg" style="margin-top:8px"><label class="btn" for="updf" style="cursor:pointer">파일로 일정 불러오기</label><button class="btn" id="updr">초기화</button></div><input type="file" id="updf" accept=".json,application/json" hidden></div>
+  <div class="card" id="backupcard"><h2>저장·백업</h2><p class="help">일정 변경과 체크 상태는 이 기기에 자동 저장됩니다. 폰을 바꾸거나 브라우저 데이터를 지울 때를 대비해 백업 글자를 복사해 두세요. 동행자와 일정을 맞출 때도 쓸 수 있습니다.</p>
+   <div class="seg" style="margin-top:8px"><button class="btn" id="bkx">내보내기</button><button class="btn" id="bki">가져오기</button></div>
+   <textarea id="bkt" hidden rows="5" aria-label="백업 데이터" style="width:100%;margin-top:8px;font:11px var(--f-mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px"></textarea></div>
+ </section>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="문제 신고">
+ <div class="bg" id="sheetbg"></div>
+ <div class="pn">
+  <h2>무슨 일이 생겼나요?</h2>
+  <div><h3>일정이 늦어졌어요</h3><div class="seg" style="margin-top:6px"><button class="btn" data-delay="15">15분</button><button class="btn" data-delay="30">30분</button><button class="btn" data-delay="60">1시간</button></div></div>
+  <div><h3>날씨·운휴</h3><div class="seg" style="margin-top:6px"><button class="btn" data-wx="rain">비가 와요</button><button class="btn" data-wx="wind">케이블카 중단</button><button class="btn dng" data-wx="t8">태풍 T8</button></div></div>
+  <div><h3>특정 일정이 안 돼요</h3><div class="seg" style="margin-top:6px"><select id="evi" aria-label="일정 선택" style="flex:1 1 100%"></select><button class="btn" id="evskip">건너뛸래요</button><button class="btn" id="evclose">문 닫음·매진</button></div></div>
+  <button class="btn" id="sheetx">닫기</button>
+ </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<nav class="tabs" aria-label="메뉴"><div role="tablist">
+ <button role="tab" data-t="plan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>오늘</button>
+ <button role="tab" data-t="sight" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>관광</button>
+ <button role="tab" data-t="prep" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>준비</button>
+ <button role="tab" data-t="dist" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>분포</button>
+ <button role="tab" data-t="more" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>더보기</button></div></nav>
+
+<script>
+var SYNC={on:false,role:'edit'};
+var DBM=null;var LOC={uid:null,on:false,room:'',name:'나',id:'',es:null,wid:null,hb:null,peers:{},last:null,sent:0,err:''};
+const canEdit=()=>!(SYNC.on&&SYNC.role==='view');
+const ed=()=>{if(canEdit())return true;toast('보기 전용이에요. 일정 변경은 편집하는 폰에서만 할 수 있어요');return false};
+const D=(()=>{const B={"ver":"202612060530","way":[["12/19 (토) 도착·침사추이",[["공항 → 버스","입국장을 통과한 뒤 **'Buses / Ground Transportation Centre'** 표지판을 따라 지상 교통센터로 이동하세요. 노선별 승강장 안내와 전광판에서 A21 탑승 위치를 확인할 수 있습니다. 순서: ① A13 카운터(옥토퍼스 수령) → ② 도착홀 7-Eleven(충전) → ③ 교통센터에서 A21 탑승."],["A21 하차 → Page148","Prudential Centre 정류장(네이선 로드)에서 하차. 호텔 Page148(148 Austin Road)은 조던역 D출구에서 도보 약 5~8분입니다(Booking·Time Out·Discover Hong Kong 기준, 자료마다 5~8분). 정류장에서 호텔까지는 지도 앱에서 \"Page148\" 검색 후 도보 안내를 켜세요."],["Log Ye / Din Tai Fung / 빅버스","침사추이 일대는 길이 복잡하니 각 식당은 지도 앱에서 상호로 검색해 도보로 이동하세요. 빅버스는 18:15까지 K11 MUSEA 앞 집결(바우처 QR 지참)."]]],["12/20 (일) 홍콩섬",[["Page148 → Kam Wah Cafe (프린스에드워드)","Page148 → 조던역(D출구) → 췐완선(빨강) 센트럴 방면이 아니라 몽콕·프린스에드워드 방향(종점 Tsuen Wan 방면) 탑승 → Prince Edward역에서 **B2출구**로 나와 도보 약 3~4분. 가게는 47 Bute Street 1층입니다(OpenRice·가이드 기준). 06:30 오픈, 현금."],["프린스에드워드 → 센트럴 (미드레벨)","Prince Edward에서 췐완선 센트럴(Central) 방면 탑승 → Central역. 미드레벨 에스컬레이터 시작점은 Queen's Road Central의 센트럴 마켓과 Cochrane Street 교차로 부근(100 QRC 옆)입니다. Central역에서 **G 또는 D1출구**로 나와 Pedder Street→Queen's Road를 따라 도보 약 10분이라는 안내가 있습니다(자료마다 다름, 지도 앱으로 확인)."],["에스컬레이터 → 간식 투어","에스컬레이터는 보통 06:00~10:00 내려가는 방향, 10:20부터 올라가는 방향으로 운행합니다(일반 정보, 현장 확인). 올라가는 방향으로 타고, Cochrane/Gage/Graham Street 쪽 출구에서 내려 Graham Street 시장, Tai Cheong Bakery(35 Lyndhurst Terrace), 란퐁유엔(Gage St)을 걷습니다. 에스컬레이터는 길마다 입구와 출구가 있으니 헷갈리면 내려서 걸으세요."],["Halfway Coffee (셩완)","란퐁유엔에서 Hollywood Road를 따라 서쪽으로 걷거나 지도 앱의 도보 안내를 이용하세요. 연말 영업시간은 확인 필요."],["피크트램 (Garden Road)","Central역 **J2출구** → Chater Garden(세인트 존스 성당 옆) → Lower Albert Road와 Garden Road를 건너 분수 둘레길로 가면 피크트램 하부 터미널입니다. 도보 약 10분(피크트램 공식 안내). J2는 가파른 계단이 약 50개라는 후기가 있어, 계단이 부담이면 Exit K(Statue Square 방면)가 대안입니다(한 후기 기준)."],["Tsim Chai Kee (웰링턴 스트리트)","Central역 **D2출구**에서 도보 약 5분. 98 Wellington Street이며, 맞은편에 Mak's Noodle(77 Wellington St)이 있습니다."],["윈터페스트 → 스타페리","센트럴 윈터페스트(스테추 스퀘어 일대) 후 센트럴 7번 부두(Central Pier 7)에서 스타페리 탑승. 승선 전 옥토퍼스를 터치합니다(옥토퍼스 가능). 요금은 출발 전 선착장 표에서 확인하세요(자료마다 달라 확정하지 못함). 승선권 판매는 출발 10분 전 종료."]]],["12/21 (월) 마카오 도착",[["Page148 → 셩완 페리터미널","조던역(D출구) → 췐완선 센트럴 방면 → Central역에서 아일랜드선(파랑) 셩완(Sheung Wan) 방면 환승 → Sheung Wan역 **D출구** → 순탁센터 3층 페리터미널(도보 약 4~5분, 추정). 워터젯 매표소에서 예매 바우처를 보여주세요(09:45 도착)."],["타이파 도착 → Conrad","타이파 페리터미널 도착 후 Conrad 무료 셔틀(차로 약 8분, 운행 시간은 호텔 문의). 셔틀이 없으면 택시(현금)로 이동하세요."],["Conrad → 베네시안","Conrad는 런더너 안에 있고 베네시안까지 도보 약 3분이라는 자료가 있습니다. 일정에는 여유 있게 10~15분으로 잡았습니다. Imperial House Dim Sum은 베네시안 1층 Shop 1042, Coffee Academics는 3층 Shop 805(Grand Canal Street)."]]],["12/22 (화) 마카오 반도·타이파",[["Conrad → 세나도 광장","**26A번 버스**(MOP6, 현금 거스름돈 없음, 2명 MOP12 동전 준비). 탑승: Conrad(런더너) 인근 코타이 스트립의 파리지앵 앞 정류장(Estrada do Istmo / Parisian 방면)입니다. 26·26A는 Sands Cotai Central(Conrad 단지)에도 선다는 자료가 있어, 호텔 앞 정류장 노선도에서 26A를 확인하세요. 하차: 세나도 광장 인근 Almeida Ribeiro(신마로) 방면 정류장에서 내려 도보. 소요 약 25~35분(자료 기준 30~35분, 일정에는 여유 50분). 배차는 약 20분 간격이라는 자료가 있으니 DSAT 버스 정보나 현장 노선도로 재확인하세요."],["세나도 일대 이동","웡치케이(Largo do Senado 17) → 성 바울 유적(성 도미니크에서 도보 약 5분 언덕) → 몬테 요새 → Lemon Cello(몬테 요새 앞) → Bamu(R. da Tercena 25) → 행복거리 → 茘枝碗(Tv. de São Domingos 7A)는 모두 세나도 반경 도보권입니다. 위치가 헷갈리면 지도 앱에서 상호로 검색해 도보 안내를 켜세요."],["Manteigaria → 마카오 타워","택시 약 10~15분 MOP40~55(현금, HKD 가능). 버스(MOP6)는 마카오 타워 정류장 **M177**에 9A·18·18B·23·26·32·60·65번이 서며(타워 공식 안내), 26번은 세나도 부근 Rua das Lorchas와 이어진다는 자료가 있습니다. 출발 정류장(프라이아 그란데 쪽) 번호는 확인하지 못했으니, 지도 앱에서 \"Macau Tower\"를 목적지로 대중교통 경로를 보세요. 타워 입장은 14:40, 바우처를 보여주세요."],["마카오 타워 → 타이파","택시 약 15분 또는 버스. 타이파 빌리지는 Rua do Cunha 일대. 청차우 모찌는 4 R. de Horta e Sousa, Goat Bakers는 Edificio Kam Sau Court 72 R. Gov. Tamagnini Barbosa, Bitter Sweet는 R. do Cunha 92입니다."],["타이파 → 베네시안(북방관) → 윈 팰리스","타이파 빌리지에서 베네시안까지 버스·택시. 북방관은 베네시안 1층 Shop 1015. 윈 팰리스 분수쇼는 야외 호수(18~24시 20분 간격), 베네시안에서 윈 팰리스까지는 택시나 코타이 셔틀로 이동하고, 숙소 복귀는 택시를 추천합니다(현금)."]]],["12/23 (수) 홍콩 복귀",[["Conrad → 타이파 페리터미널","09:15 Conrad 무료 셔틀. 첫차와 간격은 호텔에 문의하고, 없으면 택시(차로 약 8분). 타이파 터미널에서 워터젯 10:00 탑승."],["셩완 도착 → 충전 → Stage Well","셩완 페리터미널(순탁센터 3층) → 아래층으로 내려와 D출구 방향으로 가서 Sheung Wan역 개찰구 앞 충전기에서 옥토퍼스 충전 → 아일랜드선 Central 환승 → 췐완선 → Jordan역. Stage Well Hotel(173 Woosung Street)에 짐만 맡깁니다."],["Mak's Noodle · PMQ","Mak's Noodle(77 Wellington St)은 Central역 D2출구 도보 약 5분. PMQ는 Hollywood Road·Aberdeen Street 쪽입니다(셩완·센트럴 사이)."],["Temple Street 야시장","Jordan역 **A출구**에서 Jordan Road를 따라 오른쪽으로 약 3블록 걸으면 붉은 중국식 문(Temple Street 입구)이 있습니다(자료 기준). 또는 Yau Ma Tei역 C출구에서 가까운 편입니다."],["Kai Kai Dessert","Parkes Street(조던). MTR 안내 페이지는 조던역 D출구 또는 A출구에서 도보 약 4분이라고 하는데, 어느 출구가 해당인지는 확인하지 못했습니다. 지도 앱 도보 안내를 이용하세요."]]],["12/24 (목) 홍콩 마지막 날",[["Mido Cafe (야우마테이)","Yau Ma Tei역 C출구 도보권(Temple Street 쪽, Public Square Street 인근)이라는 자료가 있으나 정확한 출구는 확인하지 못했습니다. 지도 앱에서 \"Mido Cafe\" 검색. 08:30 오픈, 수요일 휴무(12/24는 목요일)."],["Tai Kwun (10:30)","센트럴역 D2출구로 나와 Hollywood Road(Wyndham St 방향)로 도보 약 10분. 정문은 Hollywood Road 10번지입니다. 정확한 출구와 경로는 지도 앱으로 확인하세요(출구는 자료 기준)."],["문무묘 (11:40)","Tai Kwun에서 Hollywood Road를 서쪽으로 걸어 124-126번지(도보 약 10분). 점심 침사추이로 이동은 셩완역(도보 약 10분)이나 센트럴역 이용."],["AEL 탑승 (22:00)","구룡역(Kowloon Station, Union Square)의 에어포트 익스프레스 개찰구로 가서 예매한 QR 티켓을 스캔해 통과합니다(교환 없이 QR 스캔). 막차 00:48."],["AEL 예매 티켓 확인 (21:20)","구룡역 AEL 구내의 Airport Express 개찰구로 가서 예매한 QR을 스캔하세요. 교환 없이 QR 스캔 방식입니다. QR은 캡처해 두고 화면 밝기를 올리세요."],["옥토퍼스 환급 (22:25)","AEL로 공항역 도착 후 도착홀의 MTR 고객서비스센터(Customer Service Centre)에서 카드 2장을 내고 잔액을 환급받으세요. 투어리스트 옥토퍼스는 보증금이 없고 카드값은 환불되지 않습니다. 앱 충전분은 앱에서 환급 신청. 운영시간·수수료는 확인하지 못했습니다."],["짐 회수 → 구룡역","20:45 Stage Well(173 Woosung Street)에서 짐을 찾고 택시로 구룡역(Union Square, 약 10~15분)으로 이동합니다. 택시 요금은 확인하지 못했습니다. 택시 앞에서 \"Kowloon Station, Airport Express\"라고 말하세요. 이동 시간은 지도 앱으로 한 번 더 확인하세요."]]]],"mtr":[["입장 (개찰구)","개찰구 위 둥근 옥토퍼스 리더기에 카드를 '삑' 소리가 날 때까지 대고 통과합니다. 게이트 위 초록 화살표가 켜진 곳이 진입 가능, 빨간 X는 진입 불가(옆 게이트 이용). 카드는 지갑 안 다른 카드와 겹치면 오류가 나니 카드만 꺼내 찍으세요."],["퇴장 (출구 게이트)","나갈 때도 리더기에 한 번 더 찍으면 요금이 차감되고 잔액이 화면에 표시됩니다. 입장·퇴장 둘 다 찍어야 합니다. 2명이면 각자 카드로 따로 찍으세요."],["환승","개찰구 밖으로 나가지 않고 같은 역 안에서 갈아타면 다시 찍지 않습니다(예: 센트럴·애드미럴티에서 아일랜드선↔췐완선). 12/21·12/23 셩완 ↔ 조던은 센트럴에서 환승 1회."],["노선·방향 보기","노선은 색과 종점 이름으로 구분합니다. 승강장에서는 가려는 방향의 종점 역명을 확인하세요(췐완선=빨강: Central·침사추이·조던·프린스에드워드, 아일랜드선=파랑: 셩완·센트럴). 승강장 전광판에 다음 열차 도착 분이 표시됩니다."],["셩완역 ↔ 마카오 페리터미널","셩완역 **D출구**로 나가면 순탁센터(Shun Tak Centre)입니다. 터미널은 순탁센터 3층이고 도보 약 4~5분입니다(자료 기준, 시간은 추정). 12/21 아침 조던→센트럴 환승→셩완 후 D출구, 12/23 페리 도착 후에는 반대로 D출구로 내려가 MTR을 탑니다."],["출구 고르기","역 안 노란 표지판의 알파벳+숫자(예: Exit A1, B2)가 출구 번호입니다. 목적지 근처 출구를 지도 앱이나 MTR Mobile 앱에서 미리 확인하고, 모르면 개찰구 밖 지도판(Neighbourhood Map)에서 확인하세요. 출구를 잘못 나오면 개찰구 안으로 다시 들어가지 말고 지상에서 걸어서 이동하는 편이 빠릅니다."],["잔액 부족·오류","퇴장 때 게이트가 안 열리면 개찰구 옆 충전기(Add Value Machine, 현금 HK$50 단위)에서 충전하고 다시 찍으세요. 해결이 안 되면 'Customer Service' 창구에 카드를 보여주세요. 요금은 입장 때 개찰구 옆 요금표나 지도 앱으로 확인합니다."],["에스컬레이터·승강장","에스컬레이터는 오른쪽에 서고 왼쪽은 걷는 사람을 위해 비웁니다. 승강장 노란 선 뒤에서 기다리고, 내리는 사람이 먼저 나온 뒤 탑니다. 큰 짐은 문 쪽에 두세요."],["요금·매너","개찰구 안쪽 지역(요금 지불 구역)에서는 음식·음료 섭취가 금지입니다(과태료가 있음). 차내에서는 통화를 작게 하고, 우선석(Priority seat)은 양보하세요."],["에어포트 익스프레스 (12/24)","AEL은 일반 MTR과 요금과 입구가 다릅니다. 일정은 구룡역(Union Square) 출발 기준이며 구룡역 AEL 개찰구에서 예매한 QR 티켓을 스캔하세요(22:00 탑승). 막차는 00:48."],["MTR 막차","대체로 00:30 전후 종료(역별 상이). 야간 일정(템플 스트리트·침사추이)은 23:30 이전 이동을 권장합니다."]],"budget":{"rate":"HK$1≈₩180 · MOP1≈₩175 (추산)","paid":[["피크트램+428 (12/20)","₩54,000"],["제트포일 12/21 HK→마카오","₩64,030"],["제트포일 12/23 마카오→HK","₩49,780"],["빅버스 야간투어 (2인)","₩50,800"],["마카오 타워 입장권 (트립닷컴)","₩34,921"],["옥토퍼스 2장 선결제","HK$100 (약 ₩18,000)"],["AEL 구룡역→공항 편도 2인 (12/24)","₩24,800"],["선결제 합계","약 ₩296,300"]],"local":[["홍콩 (식비·교통·조식 포함)","약 HK$3,390","약 ₩610,000"],["마카오 (호텔 조식 포함)","약 MOP 2,340","약 ₩410,000"],["현지 합계","","약 ₩1,020,000"]],"pay":[["옥토퍼스 충전 (HKD 현금)","HK$700","지하철·버스·A21·AEL·스타페리·편의점. 12/19 공항 HK$200 + 12/23 셩완 HK$150 (카드당)"],["홍콩 현금 (HKD)","HK$1,500 (+예비 100) = 환전 HK$2,300 완료","현금 전용: Log Ye, Tsim Chai Kee, Kam Wah, Mido, Cheung Hing Kee, Kai Kai"],["SOL 트래블 외화예금·체크카드","HK$1,500 + MOP 1,600 (환전 완료)","홍콩 카드 결제 + 마카오 전체. 단말기에서 KRW 결제 거절, 현지통화 선택"],["마카오 현금 (MOP)","준비 안 함","소액은 HKD 현금 통용(약 3% 손해) 또는 카드, 필요 시 ATM 소액 인출"]],"tips":["12/19 전 SOL 앱에서 해외 결제 ON, 잔액 부족 시 앱에서 추가 환전","단말기 \"원화 결제?\" 질문은 항상 거절 (HKD·MOP 선택)","홍콩에서 MOP는 사용 불가 → 남은 MOP는 12/23 전 소진","남은 옥토퍼스 잔액은 12/24 소진 후 공항역 MTR 고객서비스센터에서 환급(투어리스트 카드는 보증금 없음)","준비 현황: 현금 HK$2,300(약 ₩414,000) + 카드 HK$1,500·MOP 1,600(약 ₩550,000)"]},"tickets":[{"d":5,"s":"21:20","title":"홍콩 AEL 공항철도 편도 · 구룡역 출발 (Klook)","detail":"편도 · 구룡역 · 할인 티켓 · 2027-01-17까지 유효, 기간 내 상시 사용","pax":"2명","price":"₩24,800 (2인 합계)","status":"예약 완료","cancel":"확인 필요","note":"12/24 구룡역에서 22:00 전후 탑승. Klook 앱의 바우처(QR)를 열어 개찰구 스캔. 교환 없이 QR 스캔 방식. QR은 캡처해 두세요.","link":[5,"21:20"]},{"d":0,"s":"11:15","title":"옥토퍼스 카드 (홍콩 공항 수령)","detail":"투어리스트 옥토퍼스 카드 · HKD50 선불 충전 포함","pax":"카드 2장","price":"","status":"예약 완료","cancel":"확인 필요","note":"홍콩 국제공항 입국장 A13 카운터, 08:00~21:00. QR 바우처 지참. 일정 11:15 \"수령·충전\" 항목 참고.","link":[0,"11:15"]},{"d":0,"s":"18:30","title":"홍콩 빅버스 시티투어 · 나이트 투어","detail":"타임세일 56% 할인 · One price for all ages","pax":"2명 (1인 균일가)","price":"₩25,400/인 (2인 ₩50,800, 확인)","status":"예약 완료","cancel":"취소 불가","note":"K11 MUSEA 앞 18:15까지 집결. 바우처(QR) 지참. 소요 약 60~75분.","link":[0,"18:30"]},{"d":1,"s":"15:30","title":"피크트램 왕복 + 스카이 테라스 428","detail":"날짜 지정권 · Peak Tram Lower Terminus, 33 Garden Road, Central","pax":"성인 2","price":"₩54,000","status":"예약 완료","cancel":"확인 필요","note":"시간 지정 없음. 15:30까지 가든로드역 도착 목표(셩완에서 택시).","link":[1,"15:30"]},{"d":2,"s":"10:30","title":"코타이 워터젯 · 홍콩(셩완) → 마카오(타이파) 편도","detail":"코타이 클래스 · 5% 할인(정가 ₩67,400)","pax":"성인 2","price":"₩64,030","status":"예약 완료","cancel":"확인 필요","note":"셩완 홍콩 마카오 페리 터미널. 수속을 위해 09:45 도착 권장.","link":[2,"10:30"]},{"d":3,"s":"14:40","title":"마카오 타워 전망층 입장권","detail":"2명 · 12/22(화) 현지 시간","pax":"성인 2","price":"₩34,921 (트립닷컴)","status":"결제 완료","cancel":"조건부 무료 취소(규정 확인)","note":"날씨가 나쁘면 건너뛰기 가능(취소 마감 확인).","link":[3,"14:40"]},{"d":4,"s":"10:00","title":"코타이 워터젯 · 마카오(타이파) → 홍콩(셩완) 편도","detail":"코타이 클래스 · 성인 2인 15% 할인(정가 ₩52,400)","pax":"성인 2","price":"₩49,780","status":"예약 완료","cancel":"확인 필요","note":"타이파 페리 터미널. 09:15 콘래드에서 출발.","link":[4,"10:00"]}],"items":[{"d":0,"s":635,"u":40,"t":0,"k":"flight","n":"홍콩 도착·입국·짐 수취","p":"HKG","f":1,"pr":1,"o":0,"note":"부산 07:40 출발 → 10:35 도착(현지시각). 입국이 늦어지면 이후 일정이 자동으로 밀립니다.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i00","s0":635,"u0":40,"mv":"","tk":""},{"d":0,"s":675,"u":10,"t":0,"k":"move","n":"① 옥토퍼스 카드 수령 — T1 입국장(도착홀) A13 카운터","p":"HKG","f":1,"pr":1,"o":0,"note":"입국장 출구를 나오면 도착홀 A13 카운터. QR 바우처를 보여주고 실물 카드 2장으로 교환(여권 지참). 운영 08:00~21:00.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i01","s0":675,"u0":10,"mv":"","tk":"옥토퍼스 카드 (홍콩 공항 수령) · 카드 2장 (예약 티켓 탭 참고)"},{"d":0,"s":685,"u":10,"t":0,"k":"move","n":"② 옥토퍼스 충전 — 도착홀 7-Eleven 계산대에서 현금 (카드당 HK$200)","p":"HKG","f":1,"pr":1,"o":0,"note":"도착홀 맞이객 홀(Meeters & Greeters Hall) 안 7-Eleven에서 \"카드 2장 각각 HK$200 충전(Add value)\"이라고 말하고 HK$400을 내세요(편의점 충전은 HK$100 단위). 줄이 길거나 못 찾으면 A21 탑승을 우선하고, 충전은 시내 MTR역 충전기(HK$50 단위, 현금)에서 하세요.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i02","s0":685,"u0":10,"mv":"","tk":""},{"d":0,"s":705,"u":68,"t":10,"k":"move","n":"A21 공항버스 → Prudential Centre 하차","p":"PRU","f":0,"pr":1,"o":0,"note":"옥토퍼스 1인 HK$34.6. 2층 맨 앞자리. 정류장 11개·약 58분(구글 지도 샘플).","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i03","s0":705,"u0":68,"mv":"공항 T1 버스터미널 A21 탑승(약 58분). 옥토퍼스 1인 HK$34.6(약 ₩6,200), 2인 HK$69(약 ₩12,400).","tk":""},{"d":0,"s":810,"u":60,"t":15,"k":"meal","n":"Log Ye Dim Sum (록예딤섬)","p":"LOGYE","f":0,"pr":1,"o":0,"note":"현금만 가능, 카드 불가. 영업 10시대~23:00(사용자 확인). 입국이 늦어지면 후퇴.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i04","s0":810,"u0":60,"mv":"도보 약 15분. 무료. 더우면 MTR 1~2정거장 HK$5~6(약 ₩900~1,100).","tk":""},{"d":0,"s":875,"u":20,"t":5,"k":"cafe","n":"Bakehouse 침사추이 (테이크아웃)","p":"BAKE","f":0,"pr":2,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i05","s0":875,"u0":20,"mv":"도보 약 5분. 무료.","tk":""},{"d":0,"s":915,"u":75,"t":20,"k":"hotel","n":"Page148 체크인·휴식","p":"P148","f":0,"pr":1,"o":0,"note":"시차·피로 회복 구간.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i06","s0":915,"u0":75,"mv":"도보 약 20분 또는 MTR 1~2정거장. HK$5~6(약 ₩900~1,100)/인.","tk":""},{"d":0,"s":1005,"u":75,"t":15,"k":"meal","n":"Din Tai Fung 침사추이 (빕) — 야간 버스 때문에 앞당김","p":"DTFTST","f":0,"pr":1,"o":0,"note":"18:15까지 K11 MUSEA 집결. 현장 대기가 길면 가장 먼저 줄입니다.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d0i07","s0":1005,"u0":75,"mv":"MTR 또는 도보 약 15분. MTR HK$5~6(약 ₩900~1,100)/인.","tk":""},{"d":0,"s":1110,"u":60,"t":10,"k":"sight","n":"야간 오픈탑 시티투어 (빅버스 · K11 MUSEA 출발)","p":"K11","f":1,"pr":2,"o":1,"note":"₩25,400/인 · 취소 불가 · 18:30 출발(18:15 집결) · 2층 오픈탑. 비 예보면 우비·하층 좌석. 12/19 잔여석 확인.","alt":{"n":"스타의 거리·하버 실내 구경 (비 오면)","p":"HBRC","t":15,"u":60,"k":null},"g":null,"sid":"nightbus","nx":null,"win":null,"id":"d0i08","s0":1110,"u0":60,"mv":"식당에서 K11 MUSEA까지 도보 약 10분. 버스 요금은 사전 결제(₩25,400/인, 약 HK$141).","tk":"홍콩 빅버스 시티투어 · 나이트 투어 · 2명 (1인 균일가) · ₩25,400/인 (2인 ₩50,800, 확인) (예약 티켓 탭 참고)"},{"d":0,"s":1180,"u":50,"t":10,"k":"sight","n":"스타의 거리·1번 부두 쪽 하버 야경 (인파 적은 곳)","p":"PIER1","f":0,"pr":2,"o":1,"note":"윈터페스트 조명으로 대체. 인파가 많으면 하버시티 해안 데크.","alt":{"n":"호텔 복귀·휴식","p":"P148","t":20,"u":null,"k":null},"g":null,"sid":"aos,hbnight","nx":null,"win":null,"id":"d0i09","s0":1180,"u0":50,"mv":"버스 하차 후 도보 약 10분. 무료. 비 오면 K11 실내.","tk":""},{"d":1,"s":480,"u":45,"t":20,"k":"meal","n":"조식 Kam Wah Cafe (프린스에드워드, 파인애플번·밀크티)","p":"KAMWAH","f":0,"pr":1,"o":0,"note":"06:30 오픈(출처마다 다름). 현금 준비. 파인애플번(뽀로바오)이 대표. 호텔 조식이 포함이면 건너뛰어도 됨.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d1i00","s0":480,"u0":45,"mv":"Page148에서 MTR로 프린스에드워드 약 15분. HK$5~6(약 ₩900~1,100)/인.","tk":""},{"d":1,"s":600,"u":105,"t":40,"k":"sight","n":"미드레벨 에스컬레이터·덩라우 벽화(사진)·옆골목 계단·Nook Cafe","p":"MLE","f":0,"pr":2,"o":1,"note":"에스컬레이터는 10시 이후 오르막 방향. 벽화는 할리우드로드·그레이엄 스트리트 모서리. Nook Cafe는 구글 지도에서 위치 확인.","alt":{"n":"IFC몰 실내 쇼핑","p":"IFC","t":15,"u":null,"k":null},"g":null,"sid":"mle,mural","nx":null,"win":null,"id":"d1i01","s0":600,"u0":105,"mv":"Kam Wah에서 MTR 프린스에드워드→센트럴 약 25분 + 도보 약 10분. HK$11~13(약 ₩2,000~2,300)/인, 2인 약 ₩4,300.","tk":""},{"d":1,"s":735,"u":70,"t":15,"k":"meal","n":"소호·센트럴 골목 구경 + 간식 점심 — 그레이엄 스트리트 시장 → 타이청 에그타르트 → 란퐁유엔 밀크티·샌드위치","p":"LFYC","f":0,"pr":1,"o":0,"note":"한 구역 도보 이동. ① Graham St 재래시장 구경 ② Tai Cheong Bakery(35 Lyndhurst Terrace) 에그타르트 ③ 란퐁유엔 본점(Gage St) 밀크티·닭날개 샌드위치 등 간단히. 일요일 영업은 출처별로 다름(타이청 약 09:30~19:30, 란퐁유엔 약 07:00~18:00): 닫혔으면 근처 가게로 대체. 배가 덜 차면 이어지는 Halfway Coffee에서 간단한 베이커리를 추가.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d1i02","s0":735,"u0":70,"mv":"에스컬레이터를 타고 내려와 Stanley St까지 도보 약 10~15분. 무료.","tk":""},{"d":1,"s":825,"u":45,"t":15,"k":"cafe","n":"Halfway Coffee 셩완 (식후 커피)","p":"HALFWAY","f":0,"pr":2,"o":0,"note":"연말 영업시간 재확인. 15:00 가든로드 도착을 위해 45분 이내.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d1i03","s0":825,"u0":45,"mv":"","tk":""},{"d":1,"s":930,"u":180,"t":27,"k":"sight","n":"피크트램 + 스카이테라스 428 (15:30 확정 · 일몰 17:40 · 야경)","p":"PEAKTW","f":1,"pr":1,"o":1,"note":"15:30 확정권(왕복). 가든로드 15:00 도착. 일몰·야경 후 18:30 하산, e-Queue 번호표. 안개·비면 날짜 변경 가능한지 확인.","alt":{"n":"IFC몰·센트럴 실내 산책","p":"IFC","t":30,"u":120,"k":null},"g":null,"sid":"peak,vpeak","nx":null,"win":null,"id":"d1i04","s0":930,"u0":180,"mv":"셩완에서 피크트램 가든로드역까지 택시 약 15분(HK$40~55, 약 ₩7,200~9,900). 트램·시내버스로 가면 약 27분. 트램 표는 콤보 예약가에 포함.","tk":"피크트램 왕복 + 스카이 테라스 428 · 성인 2 · ₩54,000 (예약 티켓 탭 참고)"},{"d":1,"s":1155,"u":50,"t":30,"k":"meal","n":"Tsim Chai Kee 웰링턴 스트리트 (완탕면) — 저녁","p":"TCK","f":0,"pr":1,"o":0,"note":"일요일 11:00~21:30. 현금 준비.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d1i05","s0":1155,"u0":50,"mv":"피크트램 하행(왕복권 포함) 후 Wellington St까지 도보 약 20분 또는 택시 HK$30~40(약 ₩5,400~7,200).","tk":""},{"d":1,"s":1215,"u":25,"t":10,"k":"sight","n":"센트럴 윈터페스트 조명쇼 (육지에서 감상)","p":"STSQ","f":0,"pr":2,"o":1,"note":"마켓은 목~일 운영.","alt":{"n":"IFC몰 크리스마스 장식","p":"IFC","t":10,"u":null,"k":null},"g":null,"sid":"winterc","nx":null,"win":1380,"id":"d1i06","s0":1215,"u0":25,"mv":"도보 약 10분. 무료.","tk":""},{"d":1,"s":1250,"u":15,"t":10,"k":"ferry","n":"스타페리 센트럴 → 침사추이 (배 체험, 저녁 8시 전후)","p":"STFTST","f":0,"pr":2,"o":0,"note":"상층 HKD 5 수준(공휴일 6.5). 이후 호텔 복귀.","alt":null,"g":null,"sid":"starferry","nx":null,"win":null,"id":"d1i07","s0":1250,"u0":15,"mv":"센트럴 7번 부두까지 도보 약 10분 → 스타페리 약 10분. 상층 HK$6~7(약 ₩1,100~1,300)/인, 옥토퍼스 가능.","tk":""},{"d":2,"s":445,"u":40,"t":15,"k":"meal","n":"조식 Australia Dairy Company (조던, 스크램블에그 샌드위치·마카로니)","p":"ADC","f":0,"pr":1,"o":0,"note":"07:30경 오픈. 합석으로 붐빔. 12/21 월요일 영업. 목요일은 휴무라는 안내가 있음.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i00","s0":445,"u0":40,"mv":"Page148에서 도보 약 10~15분. 무료.","tk":""},{"d":2,"s":490,"u":60,"t":5,"k":"hotel","n":"체크아웃 (짐 모두 들고 이동)","p":"P148","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i01","s0":490,"u0":60,"mv":"도보 약 10분. 무료.","tk":""},{"d":2,"s":585,"u":45,"t":30,"k":"move","n":"셩완 페리터미널 매표·탑승 수속","p":"SWFT","f":0,"pr":1,"o":0,"note":"MTR 조던→센트럴→셩완 약 30분.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i02","s0":585,"u0":45,"mv":"Page148에서 MTR로 셩완역(환승 1회, 약 30분) → 터미널 도보 5분(셩완역 D출구 → 순탁센터 3층 페리터미널). HK$13~15(약 ₩2,400~2,700)/인. 큰 짐이면 택시 HK$70~90(약 ₩12,600~16,200).","tk":""},{"d":2,"s":630,"u":60,"t":0,"k":"ferry","n":"코타이 워터젯 셩완 → 타이파","p":"TPT","f":1,"pr":1,"o":0,"note":"코타이클래스 HK$192/인(평일 주간). 태풍 8호 이상 중단. 놓치면 11:30편. 터보젯 대체 시 도착 터미널 확인.","alt":null,"g":null,"sid":"waterjet","nx":[690],"win":null,"id":"d2i03","s0":630,"u0":60,"mv":"터미널 안에서 이동. 워터젯 HK$192/인(약 ₩34,600), 2인 약 ₩69,000.","tk":"코타이 워터젯 · 홍콩(셩완) → 마카오(타이파) 편도 · 성인 2 · ₩64,030 (예약 티켓 탭 참고)"},{"d":2,"s":720,"u":15,"t":30,"k":"hotel","n":"Conrad 셔틀·택시 → 짐 보관","p":"CNR","f":0,"pr":1,"o":0,"note":"타이파 터미널 → Conrad 무료 셔틀(운행시간 호텔 문의).","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i04","s0":720,"u0":15,"mv":"타이파 터미널 앞 무료 호텔 셔틀(탑승장 확인) 또는 택시 MOP40~60(약 ₩7,000~10,500).","tk":""},{"d":2,"s":750,"u":60,"t":15,"k":"meal","n":"점심: Imperial House Dim Sum (베네시안 1층, 딤섬)","p":"IMPH","f":0,"pr":1,"o":0,"note":"威尼斯人酒店 1층, Estrada da Baía de Nossa Senhora da Esperança. 07:00~24:00(사용자 확인). 반도가 아니라 코타이라 12/21에 배치. 같은 날 저녁 Din Tai Fung COD도 딤섬이라 점심은 새우·샤오마이 등 가볍게. 대기 길면 근처 다른 식당.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i05","s0":750,"u0":60,"mv":"Conrad에서 베네시안까지 도보·연결통로·무료 셔틀 약 10~15분(셔틀 운행시간은 호텔 문의). 무료.","tk":""},{"d":2,"s":850,"u":30,"t":5,"k":"cafe","n":"Coffee Academics 스페셜티 커피 (베네시안 3층 Shop 805, Grand Canal Street)","p":"CAFAC","f":0,"pr":2,"o":0,"note":"베네시안 쇼핑몰 3층 운하 거리. 08:00~23:00(베네시안 공식). 바로 옆 운하 구경으로 이어짐.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i06","s0":850,"u0":30,"mv":"","tk":""},{"d":2,"s":885,"u":60,"t":3,"k":"sight","n":"베네시안 운하 거리 구경 (곤돌라 제외)","p":"VENE","f":0,"pr":2,"o":0,"note":"실내 운하 거리·상점가는 무료.","alt":null,"g":null,"sid":"venetian","nx":null,"win":null,"id":"d2i07","s0":885,"u0":60,"mv":"단지 연결 통로로 도보 10~15분. 무료.","tk":""},{"d":2,"s":980,"u":70,"t":15,"k":"hotel","n":"Conrad 체크인·휴식","p":"CNR","f":0,"pr":1,"o":0,"note":"체크인 15:00부터.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i08","s0":980,"u0":70,"mv":"도보 약 15분 또는 무료 셔틀. 무료.","tk":""},{"d":2,"s":1065,"u":70,"t":10,"k":"meal","n":"Din Tai Fung COD (빕)","p":"DTFCOD","f":0,"pr":1,"o":0,"note":"월요일 저녁 대기·예약 확인.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d2i09","s0":1065,"u0":70,"mv":"도보 약 10분 또는 무료 셔틀. 무료.","tk":""},{"d":2,"s":1155,"u":30,"t":10,"k":"sight","n":"파리지앵 에펠탑 야경 (밖에서 사진만, 무료)","p":"PARIS","f":0,"pr":2,"o":1,"note":"전망대는 가지 않음(마카오 타워가 있어서). 외관·조명 사진만.","alt":{"n":"파리지앵 상점가 구경","p":"PARIS","t":10,"u":30,"k":null},"g":null,"sid":"parisian","nx":null,"win":null,"id":"d2i10","s0":1155,"u0":30,"mv":"코타이 스트립 도보 약 10분. 무료.","tk":""},{"d":2,"s":1190,"u":60,"t":5,"k":"sight","n":"코타이 스트립 야간 산책","p":"VENE","f":0,"pr":2,"o":1,"note":"파리지앵·베네시안·런더너 일대.","alt":{"n":"베네시안·파리지앵 실내 산책","p":"VENE","t":10,"u":40,"k":null},"g":null,"sid":"cotai","nx":null,"win":null,"id":"d2i11","s0":1190,"u0":60,"mv":"도보 약 5분. 무료.","tk":""},{"d":3,"s":465,"u":45,"t":0,"k":"hotel","n":"조식","p":"CNR","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i00","s0":465,"u0":45,"mv":"","tk":""},{"d":3,"s":520,"u":50,"t":5,"k":"move","n":"버스 Conrad → 세나도 광장 (MOP6)","p":"SENADO","f":0,"pr":1,"o":0,"note":"26A번 버스. 코타이 스트립 파리지앵 앞 정류장(Estrada do Istmo)에서 탑승, 세나도 인근 Almeida Ribeiro(신마로) 방면 정류장 하차 후 도보. 자료 기준 약 25~35분(일정은 여유 50분). MOP6 현금(거스름돈 없음), 마카오패스 MOP3.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i01","s0":520,"u0":50,"mv":"호텔 앞에서 공공버스(세나도 방면, 약 20~25분). MOP6(약 ₩1,050)/인, 2인 MOP12(약 ₩2,100).","tk":""},{"d":3,"s":570,"u":25,"t":0,"k":"sight","n":"세나도 광장·성 도미니크 성당","p":"STDOM","f":0,"pr":1,"o":1,"note":"","alt":{"n":"성당 내부·세나도 실내 상점가","p":"STDOM","t":5,"u":40,"k":null},"g":null,"sid":"senado,stdom","nx":null,"win":null,"id":"d3i02","s0":570,"u0":25,"mv":"세나도 광장 바로 옆 도보 약 5분. 무료.","tk":""},{"d":3,"s":600,"u":20,"t":3,"k":"cafe","n":"웡치케이 黃枝記 완탕면 (아침·점심 사이 간식, 1~2그릇 나눠 먹기)","p":"WCK","f":0,"pr":2,"o":0,"note":"세나도 광장 Largo do Senado 17, 08:30~23:00. 완탕면·소고기볶음면 중 하나만(점심 포르투갈 요리 전이라 양 조절). 붐비면 번호표 받고 광장 구경.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i03","s0":600,"u0":20,"mv":"","tk":""},{"d":3,"s":630,"u":85,"t":10,"k":"sight","n":"성바울 유적·몬테 요새","p":"MONTE","f":0,"pr":1,"o":1,"note":"유적 앞 계단이 붐비니 일찍.","alt":{"n":"몬테 요새 내 마카오 박물관(실내)","p":"MONTE","t":15,"u":60,"k":null},"g":null,"sid":"ruins,monte","nx":null,"win":null,"id":"d3i04","s0":630,"u0":85,"mv":"도보 약 10분. 무료.","tk":""},{"d":3,"s":720,"u":15,"t":3,"k":"cafe","n":"Lemon Cello 젤라또 (블랙망고·구아바·레몬)","p":"LEMON","f":0,"pr":2,"o":0,"note":"몬테 요새 바로 앞 R. do Monte. 2가지 맛 선택 가능(약 MOP40, 확인).","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i05","s0":720,"u0":15,"mv":"","tk":""},{"d":3,"s":740,"u":15,"t":5,"k":"cafe","n":"Bamu 바무 베이커리 에그타르트","p":"BAMU","f":0,"pr":2,"o":0,"note":"R. da Tercena 25, 德富大廈 地下B舖, 10:00~21:00(사용자 확인). 에그타르트 1개를 나눠 먹기. 위치는 지도로 확인.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i06","s0":740,"u0":15,"mv":"","tk":""},{"d":3,"s":765,"u":25,"t":10,"k":"sight","n":"행복거리·릴라우 골목 산책 (25분)","p":"FELI","f":0,"pr":2,"o":1,"note":"도보 산책. 포르투갈풍 옛 골목과 릴라우 광장.","alt":{"n":"세나도 실내 상점가","p":"SENADO","t":10,"u":30,"k":null},"g":null,"sid":"feli","nx":null,"win":null,"id":"d3i07","s0":765,"u0":25,"mv":"","tk":""},{"d":3,"s":800,"u":45,"t":5,"k":"meal","n":"茘枝碗 포르투갈 식당 (성 도미니크 옆, 구글 4.7, 점심)","p":"LYCHEE","f":0,"pr":1,"o":0,"note":"Tv. de São Domingos 7A, 10:30~22:00. 행복거리에서 도보. 구글 평점 4.7(사용자 확인). 대안: Albergue 1601(8 Calçada da Igreja de São Lázaro, 점심 12:00~15:00, 미쉐린 추천, 아프리카 치킨·피리피리 치킨, 예약 권장). Janela Café(타이파)는 화요일 휴무라 12/22 불가.","alt":{"n":"Albergue 1601 포르투갈 요리 (예약 권장, 1인 약 US$40)","p":"ALBERGUE","t":15,"u":70,"k":null},"g":null,"sid":"","nx":null,"win":null,"id":"d3i08","s0":800,"u0":45,"mv":"행복거리에서 도보 약 5분. 무료.","tk":""},{"d":3,"s":855,"u":10,"t":10,"k":"cafe","n":"Manteigaria 에그타르트 (Av. da Praia Grande 598)","p":"MANT","f":0,"pr":2,"o":0,"note":"점심 후 마카오 타워 가는 길. 영업 약 08:00~18:00(출처별 상이). 1개를 나눠 먹기. 줄이 길면 건너뛰고 타워로.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i09","s0":855,"u0":10,"mv":"","tk":""},{"d":3,"s":880,"u":55,"t":15,"k":"sight","n":"마카오 타워 전망대 (입장권만, 360° 뷔페 제외)","p":"MTOWER","f":0,"pr":2,"o":1,"note":"입장권만 구매. 맑은 날 권장. 엘리베이터 대기 확인. 스카이워크 등 어트랙션은 선택.","alt":{"n":"타워 건너뛰고 타이파 실내 카페로 이동","p":"TAIPAV","t":25,"u":45,"k":null},"g":null,"sid":"mtower","nx":null,"win":null,"id":"d3i10","s0":880,"u0":55,"mv":"프라이아 그란데(Manteigaria)에서 택시 약 10~15분 MOP40~55(약 ₩7,000~9,600, 현금). 버스는 MOP6/인(현금 거스름돈 없음): 마카오 타워 정류장 M177에 9A·18·18B·23·26·32·60·65번이 섭니다(타워 공식 안내). 출발 정류장 번호는 확인하지 못했으니 지도 앱에서 \"Macau Tower M177\"로 경로를 검색하세요.","tk":"마카오 타워 전망층 입장권 · 성인 2 · ₩34,921 (트립닷컴) (예약 티켓 탭 참고)"},{"d":3,"s":960,"u":40,"t":25,"k":"sight","n":"타이파 빌리지 산책 + 청차우(Cheung Chau) 망고모찌","p":"TAIPAV","f":0,"pr":2,"o":1,"note":"청차우 모찌: 4 R. de Horta e Sousa, 10:30~21:00(제3자 목록). 망고모찌 1개를 나눠 먹기.","alt":{"n":"Lord Stow's 타이파 실내 카페","p":"TAIPAV","t":20,"u":45,"k":null},"g":null,"sid":"taipav","nx":null,"win":null,"id":"d3i11","s0":960,"u0":40,"mv":"택시 약 15분 MOP40~60(약 ₩7,000~10,500) 또는 버스 MOP6(약 ₩1,050)/인.","tk":""},{"d":3,"s":1005,"u":15,"t":5,"k":"cafe","n":"Goat Bakers 타이파 (에그타르트·치즈 플라워 컵)","p":"GOAT","f":0,"pr":2,"o":0,"note":"Edificio Kam Sau Court, 72 R. Gov. Tamagnini Barbosa, 타이파. 영업 약 11:00~19:00(블로그 기준, 확인 필요). 인기 메뉴는 에그타르트·치즈 플라워 컵. 품절이면 다른 페이스트리로.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i12","s0":1005,"u0":15,"mv":"","tk":""},{"d":3,"s":1030,"u":15,"t":3,"k":"cafe","n":"Bitter Sweet 세라두라 케이크 (타이파 R. do Cunha 92)","p":"BITTER","f":0,"pr":2,"o":0,"note":"세라두라 케이크가 대표. 1개를 나눠 먹기.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i13","s0":1030,"u0":15,"mv":"타이파 빌리지 안 도보 약 3분. 무료.","tk":""},{"d":3,"s":1080,"u":90,"t":15,"k":"meal","n":"북방관 北方館 North (베네시안 마카오 1층 Shop 1015, 가지튀김·꿔바로·마파두부 저녁)","p":"NORTH","f":0,"pr":1,"o":0,"note":"위치: The Venetian Macao, Level 1, Shop 1015 (주소 Estrada da Baía de Nossa Senhora da Esperança, 타이파 코타이). 코타이 스트립에서 베네시안 정문으로 들어가 1층 쇼핑·식당가에서 찾으세요(상점 번호 1015, 베네시안 층별 안내판·지도 앱에서 'North 1015' 검색, 안내데스크에 'North restaurant'). 건물 안 정확한 길은 확인하지 못함. 영업: IHG 안내 기준 점심 11:00~15:00 / 저녁 18:00~23:00(금·토는 늦게까지, 출처별 상이) → 18:00 오픈 직후 입장 권장. 전화 +853 8118 8822(IHG 안내). 예약 권장, 지연 시 전화. 주문 메뉴: 가지튀김(地三鮮 스타일), 꿔바로(鍋包肉, 새콤달콤 탕수육), 마파두부. 둥베이·쓰촨 요리. 2인이면 3가지에 밥 추가가 적당(도삭면·탄탄면은 양이 많아 생략).","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d3i14","s0":1080,"u0":90,"mv":"타이파 빌리지에서 택시 약 10~15분 MOP40~55(약 ₩7,000~9,600) 또는 버스 MOP6(약 ₩1,050)/인.","tk":""},{"d":3,"s":1200,"u":40,"t":15,"k":"show","n":"윈 팰리스 분수쇼 (18~24시 20분 간격)","p":"WYNN","f":0,"pr":2,"o":1,"note":"바람·비 오면 중단될 수 있음.","alt":{"n":"윈 팰리스 내부 정원·쇼핑","p":"WYNN","t":20,"u":40,"k":null},"g":null,"sid":"wynn","nx":null,"win":1380,"id":"d3i15","s0":1200,"u0":40,"mv":"베네시안에서 택시 약 10분 MOP30~40(약 ₩5,300~7,000). 쇼 후 호텔 복귀는 택시 MOP30~50(약 ₩5,300~8,800).","tk":""},{"d":4,"s":510,"u":45,"t":0,"k":"hotel","n":"조식·체크아웃","p":"CNR","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i00","s0":510,"u0":45,"mv":"","tk":""},{"d":4,"s":555,"u":25,"t":0,"k":"move","n":"Conrad 셔틀·택시 → 타이파 페리터미널","p":"TPT","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i01","s0":555,"u0":25,"mv":"호텔 셔틀 또는 택시 MOP50~70(약 ₩8,800~12,300).","tk":""},{"d":4,"s":600,"u":60,"t":0,"k":"ferry","n":"코타이 워터젯 타이파 → 셩완","p":"SWFT","f":1,"pr":1,"o":0,"note":"MOP192/인(평일 주간). 17:10 이후 야간요금.","alt":null,"g":null,"sid":"waterjet","nx":[660],"win":null,"id":"d4i02","s0":600,"u0":60,"mv":"터미널 안에서 이동. 워터젯 HK$192/인(약 ₩34,600), 2인 약 ₩69,000.","tk":"코타이 워터젯 · 마카오(타이파) → 홍콩(셩완) 편도 · 성인 2 · ₩49,780 (예약 티켓 탭 참고)"},{"d":4,"s":670,"u":10,"t":5,"k":"move","n":"옥토퍼스 충전 — 셩완역 충전기 (카드당 HK$150)","p":"SWFT","f":0,"pr":1,"o":0,"note":"순탁센터 3층 페리터미널 → 아래층으로 내려와 MTR 셩완역 D출구 방향(도보 약 4~5분)으로 가서 셩완역 개찰구 앞 \"Octopus 충전기(Add Value Machine)\" 이용. 현금 HK$150씩(HK$50 단위) 충전. 12/23~24 이동·AEL용.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i03","s0":670,"u0":10,"mv":"","tk":""},{"d":4,"s":715,"u":10,"t":30,"k":"hotel","n":"MTR → Stage Well 짐 보관","p":"STAGEW","f":0,"pr":1,"o":0,"note":"셩완→조던(Jordan)역 약 25분. 체크인 전이라 프런트에 짐만 맡기세요.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i04","s0":715,"u0":10,"mv":"MTR 1~2정거장 HK$5~7(약 ₩900~1,300)/인 또는 택시 HK$30~45(약 ₩5,400~8,100). 짐이 있어 택시 권장.","tk":""},{"d":4,"s":750,"u":50,"t":25,"k":"meal","n":"Mak's Noodle 센트럴 (완탕면, 점심)","p":"MAKS","f":0,"pr":1,"o":0,"note":"Wellington St 77. 영업 10시대~23:00(사용자 확인). PMQ와 가까움. 현금·옥토퍼스 확인.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i05","s0":750,"u0":50,"mv":"조던역 MTR로 센트럴 약 12분 + 도보 약 10분(Wellington St). HK$10~12(약 ₩1,800~2,200)/인.","tk":""},{"d":4,"s":815,"u":75,"t":15,"k":"sight","n":"PMQ·셩완 거리 산책","p":"PMQ","f":0,"pr":2,"o":1,"note":"평일이라 한가한 편. 비 오면 생략.","alt":{"n":"센트럴 실내몰 구경","p":"IFC","t":15,"u":45,"k":null},"g":null,"sid":"pmq","nx":null,"win":null,"id":"d4i06","s0":815,"u0":75,"mv":"도보 약 10분. 무료.","tk":""},{"d":4,"s":935,"u":25,"t":40,"k":"hotel","n":"Stage Well 체크인·짐 정리","p":"STAGEW","f":0,"pr":1,"o":0,"note":"체크인 시각은 예약확인서 기준으로 확인(늦으면 짐 보관 후 이동).","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i07","s0":935,"u0":25,"mv":"센트럴역 MTR로 조던 약 12분 + 도보. HK$10~12(약 ₩1,800~2,200)/인.","tk":""},{"d":4,"s":985,"u":40,"t":25,"k":"sight","n":"초이홍 아파트 (무지개 아파트·농구장 사진)","p":"CHOIHUNG","f":0,"pr":2,"o":1,"note":"초이홍역 C출구 방향. 색색 아파트와 농구장 사진 명소로, 주민 생활 공간이니 조용히 촬영하세요. 일몰은 17:40경이라 늦지 않게. 출구는 역 안내판 확인.","alt":{"n":"호텔 휴식","p":"STAGEW","t":25,"u":40,"k":null},"g":null,"sid":"choihung","nx":null,"win":null,"id":"d4i08","s0":985,"u0":40,"mv":"조던(또는 야우마테이)에서 MTR 콴통선 초이홍행, 약 20~25분. HK$8~10/인. 환승 위치는 역 안내판·지도 앱으로 확인.","tk":""},{"d":4,"s":1065,"u":70,"t":35,"k":"meal","n":"Cheung Hing Kee 침사추이 (빕)","p":"CHKTST","f":0,"pr":1,"o":0,"note":"야시장 전에 일찍 식사.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i09","s0":1065,"u0":70,"mv":"초이홍역에서 MTR로 침사추이 방면 약 30분(환승 1회 가능). HK$10~12/인. 지도 앱으로 경로 확인.","tk":""},{"d":4,"s":1155,"u":75,"t":15,"k":"sight","n":"템플 스트리트 야시장 (19~22시)","p":"TEMPLE","f":0,"pr":2,"o":1,"note":"조던 인근. 현금 준비.","alt":{"n":"호텔 복귀·휴식","p":"STAGEW","t":20,"u":null,"k":null},"g":null,"sid":"temple","nx":null,"win":null,"id":"d4i10","s0":1155,"u0":75,"mv":"침사추이에서 MTR 1정거장 또는 도보 약 15분. HK$4~5(약 ₩700~900)/인.","tk":""},{"d":4,"s":1245,"u":40,"t":5,"k":"cafe","n":"Kai Kai 디저트 (조던 Parkes St)","p":"KAIKAI","f":0,"pr":2,"o":0,"note":"현 지점은 Parkes Street.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d4i11","s0":1245,"u0":40,"mv":"야시장에서 Parkes St까지 도보 약 5분. 무료.","tk":""},{"d":5,"s":510,"u":30,"t":0,"k":"hotel","n":"체크아웃·Stage Well 짐 맡기기 (출국 때까지 보관 확답)","p":"STAGEW","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i00","s0":510,"u0":30,"mv":"","tk":""},{"d":5,"s":550,"u":45,"t":10,"k":"meal","n":"조식 Mido Cafe (야우마테이 Temple St, 토스트·밀크티)","p":"MIDO","f":0,"pr":1,"o":0,"note":"08:30 오픈. 수요일 휴무(12/24 목요일은 영업). 현금 준비. 호텔 조식이 포함이면 건너뛰기.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i01","s0":550,"u0":45,"mv":"Stage Well에서 도보 약 10분. 무료.","tk":""},{"d":5,"s":630,"u":60,"t":30,"k":"sight","n":"Tai Kwun 대관 (센트럴, 옛 중앙경찰서 문화공간)","p":"TAIKWUN","f":0,"pr":2,"o":1,"note":"Hollywood Road 10번지 정문. 안뜰·옛 건물 사진 중심. 입장 무료이나 전시관 개관 시간은 확인 필요(오전이면 안뜰 위주).","alt":{"n":"IFC몰 실내 구경","p":"IFC","t":20,"u":null,"k":null},"g":null,"sid":"taikwun","nx":null,"win":null,"id":"d5i02","s0":630,"u0":60,"mv":"Mido→조던역 도보 약 10분 → MTR 센트럴역(약 12분) D2출구 → Hollywood Road 방향 도보 약 10분. HK$10~11/인. 정확한 출구는 역 안내판 확인.","tk":""},{"d":5,"s":700,"u":30,"t":10,"k":"sight","n":"문무묘 Man Mo Temple (셩완, 향 코일)","p":"MANMO","f":0,"pr":2,"o":1,"note":"Hollywood Road 124-126, Tai Kwun에서 서쪽으로 도보 약 10분. 입장 무료, 오전 한산. 운영시간은 확인 필요.","alt":null,"g":null,"sid":"manmo","nx":null,"win":null,"id":"d5i03","s0":700,"u0":30,"mv":"Tai Kwun에서 Hollywood Road를 따라 서쪽(셩완 방향)으로 도보 약 10분. 완만한 오르막.","tk":""},{"d":5,"s":770,"u":55,"t":35,"k":"meal","n":"란퐁유엔 침사추이 (점심: 파인애플번·밀크티·식사 세트)","p":"LFY","f":0,"pr":1,"o":0,"note":"파인애플번 대박. 옥토퍼스·현금만 가능. 식사 세트도 주문.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i04","s0":770,"u0":55,"mv":"문무묘→센트럴역 도보 약 15분 또는 셩완역 도보 약 10분 → MTR로 침사추이 약 10~12분(센트럴 환승 가능). HK$10~11/인. 스타페리 HK$6~7도 가능.","tk":""},{"d":5,"s":840,"u":40,"t":5,"k":"sight","n":"1881 헤리티지·구 구룡 시계탑 (하버시티 바로 옆)","p":"H1881","f":0,"pr":2,"o":1,"note":"구 해양경찰 본부를 개조한 식민지풍 건물과 시계탑, 크리스마스 장식 사진. 입장 무료(운영시간·장식은 확인 필요). 시계탑은 별도 입장이 없는 야외 명소.","alt":{"n":"하버시티 실내 크리스마스 장식","p":"HBRC","t":5,"u":40,"k":null},"g":null,"sid":"heri1881","nx":null,"win":null,"id":"d5i05","s0":840,"u0":40,"mv":"란퐁유엔에서 도보 약 5~10분. 무료.","tk":""},{"d":5,"s":885,"u":120,"t":5,"k":"shop","n":"하버시티 쇼핑 (쇼핑 통합 · 홍콩 최대 쇼핑몰)","p":"HBRC","f":0,"pr":2,"o":0,"note":"쇼핑은 이곳 한 곳으로 통합(시티게이트 제외). 1881 헤리티지에서 도보 약 5분.","alt":null,"g":null,"sid":"harbourcity","nx":null,"win":null,"id":"d5i06","s0":885,"u0":120,"mv":"1881 헤리티지에서 Canton Road를 따라 하버시티 쪽으로 도보 약 5분.","tk":""},{"d":5,"s":1035,"u":15,"t":5,"k":"cafe","n":"Bakehouse 침사추이 (테이크아웃)","p":"BAKE","f":0,"pr":2,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i07","s0":1035,"u0":15,"mv":"하버시티 안에서 도보 약 5분. 무료.","tk":""},{"d":5,"s":1065,"u":70,"t":10,"k":"meal","n":"저녁 (하버시티 쇼핑몰 안 아무 식당, 만두·딤섬 제외)","p":"HBRC","f":0,"pr":1,"o":0,"note":"쇼핑몰 안에서 자유롭게 선택. 크리스마스 이브라 대기 가능. 짐은 아직 호텔에 있음.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i08","s0":1065,"u0":70,"mv":"도보 약 10분. 무료.","tk":""},{"d":5,"s":1140,"u":75,"t":5,"k":"sight","n":"침사추이 크리스마스 장식·하버 산책 (K11·하버시티 일대)","p":"PIER1","f":0,"pr":2,"o":1,"note":"센트럴 크리스마스 이브 조명은 12/20 윈터페스트로 대체.","alt":{"n":"하버시티 실내 크리스마스 장식","p":"HBRC","t":5,"u":45,"k":null},"g":null,"sid":"hbnight","nx":null,"win":null,"id":"d5i09","s0":1140,"u0":75,"mv":"도보 약 5분. 무료.","tk":""},{"d":5,"s":1245,"u":10,"t":20,"k":"hotel","n":"Stage Well 짐 회수 (출국 때까지 보관 확답)","p":"STAGEW","f":0,"pr":1,"o":0,"note":"프런트 운영 시간 한 번 더 확인.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i10","s0":1245,"u0":10,"mv":"MTR 1~2정거장 + 도보 약 20분. HK$5~6(약 ₩900~1,100)/인. 택시 HK$30~40(약 ₩5,400~7,200)도 가능.","tk":""},{"d":5,"s":1280,"u":15,"t":20,"k":"move","n":"구룡역 도착·AEL 예매 티켓 확인 (QR/바우처 준비)","p":"KOWLN","f":0,"pr":1,"o":0,"note":"AEL 예매 완료(출발역은 예약 메일에서 확인). 호텔에서 택시로 구룡역(Union Square) 이동 후 AEL 개찰구에 예매 QR을 스캔합니다. 교환 없이 QR 스캔 방식입니다. Klook 바우처 QR을 미리 캡처해 두고, 2명이면 QR을 두 번 스캔하세요.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i11","s0":1280,"u0":15,"mv":"조던 호텔→구룡역 택시 약 10~15분(요금은 확인 못 함). AEL은 예매 QR로 탑승(교환 없이 QR 스캔).","tk":"홍콩 AEL 공항철도 편도 · 구룡역 출발 (Klook) · 2명 · ₩24,800 (2인 합계) (예약 티켓 탭 참고)"},{"d":5,"s":1320,"u":21,"t":5,"k":"move","n":"AEL 구룡역 → 공항 (22:00 전후 탑승)","p":"HKG","f":0,"pr":1,"o":0,"note":"막차 00:48. 구룡역에서 공항까지 약 21분. T2 체크인 오픈은 약 23:55.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i12","s0":1320,"u0":21,"mv":"AEL 구룡역→공항 약 21분. 승강장은 역 안내판 확인.","tk":""},{"d":5,"s":1345,"u":15,"t":0,"k":"move","n":"옥토퍼스 잔액 환급·카드 반납 — 공항역 MTR 고객서비스센터 (도착홀)","p":"HKG","f":0,"pr":1,"o":0,"note":"투어리스트 옥토퍼스는 보증금이 없고(HK$50 보증금은 대여형 카드), 카드값은 환불 불가·남은 잔액만 환급됩니다. HK$500 미만은 즉석 환급. 카드 2장 지참. 잔액은 AEL 전에 편의점 등에서 최대한 소진하세요. 앱으로 충전했다면 앱에서 환급 신청. 운영시간·수수료는 확인하지 못했으니 현장 확인.","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i13","s0":1345,"u0":15,"mv":"AEL 하차 후 공항역 도착홀의 MTR 고객서비스센터. 무료(수수료 현장 확인).","tk":""},{"d":5,"s":1370,"u":140,"t":6,"k":"flight","n":"T2 체크인·보안·출국 대기","p":"HKG","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d5i14","s0":1370,"u0":140,"mv":"","tk":""},{"d":6,"s":175,"u":255,"t":0,"k":"flight","n":"UO604 홍콩 T2 → 부산 (07:10 KST 도착)","p":"PUS","f":1,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d6i00","s0":175,"u0":255,"mv":"","tk":""},{"d":6,"s":430,"u":60,"t":0,"k":"hotel","n":"부산 도착·귀가","p":"PUS","f":0,"pr":1,"o":0,"note":"","alt":null,"g":null,"sid":"","nx":null,"win":null,"id":"d6i01","s0":430,"u0":60,"mv":"","tk":""}],"places":{"KOWLN":["구룡역(에어포트 익스프레스)","Kowloon Station Airport Express",22.3045,114.1612],"HKG":["홍콩국제공항","Hong Kong International Airport",22.308,113.9185],"PUS":["김해공항(부산)","Gimhae International Airport",35.1795,128.9382],"PRU":["Prudential Centre 정류장","Prudential Centre Nathan Road",22.305,114.1707],"P148":["Page148 Hotel","Page148 Hotel 148 Austin Road",22.305,114.1727],"KAMWAH":["Kam Wah Cafe 프린스에드워드","Kam Wah Cafe 45-47 Bute Street Prince Edward Hong Kong",22.3243,114.1697],"ADC":["Australia Dairy Company 조던","Australia Dairy Company 47 Parkes Street Jordan Hong Kong",22.3052,114.1717],"MIDO":["Mido Cafe 야우마테이","Mido Cafe 63 Temple Street Yau Ma Tei Hong Kong",22.3103,114.1699],"LOGYE":["Log Ye Dim Sum","Log Ye Dim Sum Hankow Road",22.2972,114.1722],"BAKE":["Bakehouse 침사추이","Bakehouse Tsim Sha Tsui",22.2965,114.1733],"AOS":["스타의 거리","Avenue of Stars Hong Kong",22.2937,114.174],"DTFTST":["Din Tai Fung 침사추이","Din Tai Fung Tsim Sha Tsui",22.2983,114.1699],"CHOIHUNG":["초이홍 아파트(무지개 아파트)","Choi Hung Estate Rainbow Estate Wong Tai Sin Kowloon",22.3347,114.2092],"H1881":["1881 헤리티지·시계탑","1881 Heritage 2A Canton Road Tsim Sha Tsui",22.2943,114.1701],"HBRC":["하버시티","Harbour City Hong Kong",22.2954,114.1678],"PEAKTW":["빅토리아 피크","Victoria Peak Peak Tower",22.2711,114.1503],"TCK":["Tsim Chai Kee","Tsim Chai Kee Wellington Street",22.2829,114.1545],"MLE":["센트럴·미드레벨 에스컬레이터","Central Mid-Levels Escalator",22.2832,114.1527],"TAIKWUN":["Tai Kwun 대관 (센트럴)","Tai Kwun Centre for Heritage and Arts 10 Hollywood Road Central",22.2815,114.1535],"HALFWAY":["Halfway Coffee","Halfway Coffee Upper Lascar Row",22.2845,114.15],"LFYC":["란퐁유엔 본점 (게이지 스트리트)","Lan Fong Yuen 2 Gage Street Central",22.2833,114.154],"TPK":["Tai Ping Koon 太平館 (Central)","Tai Ping Koon Restaurant 60 Stanley Street Central",22.2824,114.1555],"YATLOK":["Yat Lok","Yat Lok Restaurant Stanley Street",22.2825,114.1556],"STSQ":["황후상광장(센트럴)","Statue Square Central Hong Kong",22.2808,114.1594],"MANMO":["문무묘","Man Mo Temple Hollywood Road",22.2841,114.15],"IFC":["IFC몰·홍콩역","IFC Mall Hong Kong Station",22.2851,114.1584],"STFTST":["스타페리 침사추이","Star Ferry Tsim Sha Tsui Pier",22.2933,114.1687],"SWFT":["셩완 페리터미널","Hong Kong Macau Ferry Terminal Shun Tak Centre",22.2868,114.1523],"TPT":["타이파 페리터미널","Taipa Ferry Terminal Macau",22.1581,113.5868],"CNR":["Conrad Macao","Conrad Macao Cotai Central",22.145,113.5593],"PARIS":["파리지앵 마카오","Parisian Macao",22.1455,113.5611],"VENE":["베네시안 마카오","The Venetian Macao",22.1478,113.5623],"DTFCOD":["Din Tai Fung COD","Din Tai Fung City of Dreams Macau",22.1469,113.5645],"COD":["시티 오브 드림즈","City of Dreams Macau House of Dancing Water",22.1466,113.564],"STUDIO":["스튜디오 시티 (teamLab)","teamLab SuperNature Macao Studio City",22.141,113.565],"SENADO":["세나도 광장","Senado Square Macau",22.1937,113.5393],"STDOM":["성 도미니크 성당","St. Dominic's Church Macau",22.1943,113.5405],"MONTE":["몬테 요새","Monte Fort Macau",22.198,113.5427],"NORTH":["북방관 North (베네시안 1층 1015호)","North Restaurant The Venetian Macao Shop 1015 Level 1",22.1478,113.5623],"LYCHEE":["茘枝碗 포르투갈 식당 (성 도미니크 옆)","Lychee Bowl Portuguese Restaurant 7A Travessa de São Domingos Macau",22.1938,113.5409],"SUAN":["쑤안라펀 酸辣粉 (신코우안 NAPE)","澳門新口岸北京街183F 地下K鋪",22.1893,113.5468],"WCK":["웡치케이 黃枝記 (세나도 광장)","Wong Chi Kei 17 Largo do Senado Macau",22.1938,113.5395],"TAIPAV":["타이파 빌리지","Taipa Village Macau",22.1537,113.5535],"LITORAL":["Restaurant Litoral Taipa","Restaurante Litoral Taipa",22.1539,113.5531],"WYNN":["윈 팰리스","Wynn Palace Cotai Performance Lake",22.1426,113.567],"STAGEW":["Stage Well Hotel","Stage Well Hotel 173 Woosung Street",22.307,114.171],"MAKS":["Mak's Noodle 센트럴 (완탕면)","Mak's Noodle 77 Wellington Street Central Hong Kong",22.2837,114.1535],"ONEDS":["One Dim Sum 프린스에드워드","One Dim Sum Prince Edward",22.325,114.169],"MKLM":["몽콕 레이디스마켓","Ladies Market Tung Choi Street",22.3193,114.1722],"CHKTST":["Cheung Hing Kee 침사추이","Cheung Hing Kee Tsim Sha Tsui",22.2978,114.1725],"KAIKAI":["Kai Kai Dessert 조던","Kai Kai Dessert Parkes Street",22.3056,114.1707],"NP360":["옹핑 360 퉁청 승강장","Ngong Ping 360 Tung Chung Terminal",22.289,113.9374],"NPV":["옹핑 빌리지","Ngong Ping Village Lantau",22.2549,113.904],"CITYGATE":["시티게이트 아울렛","Citygate Outlets Tung Chung",22.2898,113.9423],"TEMPLE":["템플 스트리트 야시장","Temple Street Night Market",22.3105,114.1707],"CHILIN":["지림 비구니 사원","Chi Lin Nunnery Diamond Hill",22.3395,114.205],"AMA":["아마 사원","A-Ma Temple Macau",22.1862,113.5317],"K11":["K11 MUSEA (야간 버스 출발)","K11 Musea Salisbury Road Tsim Sha Tsui",22.2946,114.1748],"PIER1":["침사추이 1번 부두 쪽 해안","Tsim Sha Tsui Public Pier",22.2935,114.1695],"MURAL":["덩라우 벽화 (할리우드로드·그레이엄 스트리트)","Hollywood Road Graham Street Central Hong Kong",22.2835,114.1537],"PMQ":["PMQ·셩완 거리","PMQ Aberdeen Street Hong Kong",22.2837,114.1517],"FELI":["행복거리 (Rua da Felicidade)","Rua da Felicidade Macau",22.1923,113.539],"MTOWER":["마카오 타워","Macau Tower 360 Cafe",22.1798,113.5365],"BAMU":["Bamu 바무 베이커리","Bamu Bakery Rua da Tercena 25 Tak Fu Building Macau",22.193,113.54],"ALBERGUE":["Albergue 1601 (성 라자로 성당 옆)","Albergue 1601 8 Calcada da Igreja de Sao Lazaro Macau",22.1965,113.5445],"MANT":["Manteigaria 마테이가리아 (프라이아 그란데)","Manteigaria 598 Avenida da Praia Grande Macau",22.189,113.5365],"CAFAC":["Coffee Academics 베네시안 (3층 Shop 805)","The Coffee Academics Shop 805 Grand Canal Street Venetian Macao",22.1472,113.562],"IMPH":["Imperial House Dim Sum (베네시안 1층)","Imperial House Dim Sum The Venetian Macao Level 1 Estrada da Baia de Nossa Senhora da Esperanca",22.1476,113.5622],"LEMON":["Lemon Cello 젤라또 (몬테 요새 앞)","LemonCello Gelato Rua do Monte Macau",22.1977,113.5424],"GOAT":["Goat Bakers 타이파","Goat Bakers Edificio Kam Sau Court 72 Rua Governador Tamagnini Barbosa Taipa Macau",22.1535,113.5541],"BITTER":["Bitter Sweet 타이파 (세라두라 케이크)","Bitter Sweet Rua do Cunha 92 Taipa Macau",22.154,113.5538],"LFY":["란퐁유엔 침사추이","Lan Fong Yuen Tsim Sha Tsui",22.2975,114.1715]},"days":[{"d":0,"label":"12/19","dow":"토","title":"도착·야간 버스","hotel":"Page148 (조던)","price":325985,"area":"HK"},{"d":1,"label":"12/20","dow":"일","title":"홍콩섬·피크","hotel":"Page148 (조던)","price":197640,"area":"HK"},{"d":2,"label":"12/21","dow":"월","title":"마카오 입성·코타이 야경","hotel":"Conrad Macao","price":210385,"area":"MO"},{"d":3,"label":"12/22","dow":"화","title":"마카오 반도·타이파","hotel":"Conrad Macao","price":204782,"area":"MO"},{"d":4,"label":"12/23","dow":"수","title":"홍콩 복귀·야시장","hotel":"Stage Well (조던)","price":249975,"area":"HK"},{"d":5,"label":"12/24","dow":"목","title":"쇼핑·귀국 이동","hotel":"숙박 없음","price":0,"area":"HK"},{"d":6,"label":"12/25","dow":"금","title":"귀국","hotel":"—","price":0,"area":"-"}],"sights":[{"dayonly":0,"sid":"aos","area":"HK","n":"스타의 거리","place":"AOS","o":0,"book":"","dm":60,"pt":"브루스 리·핸드프린트·해안","dur":"60~90분","fee":"무료","note":""},{"dayonly":0,"sid":"hbnight","area":"HK","n":"침사추이 하버 야경 (1번 부두 쪽)","place":"PIER1","o":0,"book":"","dm":40,"pt":"해안 스카이라인·침사추이 윈터페스트 조명(미술관 오로라·우주박물관 크리스털볼)","dur":"30~45분","fee":"야경 무료. 윈터페스트 세부 요금 확인","note":""},{"dayonly":0,"sid":"nightbus","area":"HK","n":"야간 오픈탑 시티투어 (빅버스)","place":"K11","o":1,"book":"₩25,400/인 · 취소 불가 · 12/19 18:30","dm":60,"pt":"오픈탑 2층에서 보는 홍콩 야경(약 1시간)","dur":"약 60분","fee":"₩25,400/인 (취소 불가)","note":""},{"dayonly":0,"sid":"peak","area":"HK","n":"피크트램","place":"PEAKTW","o":1,"book":"왕복권 + 스카이테라스 428 (15:30 확정)","dm":180,"pt":"33 Garden Road 하부역","dur":"대기 60~90분, 승차 약 10분","fee":"왕복 HKD 116/인 또는 전망대 포함 182","note":""},{"dayonly":0,"sid":"vpeak","area":"HK","n":"빅토리아 피크","place":"PEAKTW","o":1,"book":"","dm":60,"pt":"무료 전망 구역 또는 Sky Terrace 428","dur":"60~75분","fee":"무료 전망 선택 가능. 전망대만 80","note":""},{"dayonly":0,"sid":"mle","area":"HK","n":"센트럴·미드레벨","place":"MLE","o":1,"book":"","dm":60,"pt":"보행교·에스컬레이터·거리","dur":"45~60분","fee":"산책 무료","note":""},{"dayonly":0,"sid":"mural","area":"HK","n":"덩라우 벽화 (사진만)","place":"MURAL","o":1,"book":"","dm":15,"pt":"할리우드로드·그레이엄 스트리트 모서리의 벽화(사진 포인트)","dur":"10~15분","fee":"무료","note":""},{"dayonly":0,"sid":"winterc","area":"HK","n":"센트럴 윈터페스트 조명쇼","place":"STSQ","o":1,"book":"","dm":40,"pt":"황후상광장 크리스마스 타운·조명쇼(19~23시 30분 간격, 마켓 목~일)","dur":"30~60분","fee":"요금 공식 확인","note":""},{"dayonly":0,"sid":"starferry","area":"HK","n":"스타페리","place":"STFTST","o":1,"book":"","dm":30,"pt":"침사추이에서 센트럴 7번 부두","dur":"승선 약 8~10분","fee":"평일 상층 HKD 5/인, 공휴일 6.5","note":""},{"dayonly":0,"sid":"pmq","area":"HK","n":"PMQ·셩완 거리","place":"PMQ","o":1,"book":"","dm":60,"pt":"옛 경찰 숙소를 개조한 디자인 숍·카페와 셩완 골목","dur":"약 60분","fee":"입장 무료. 소비 별도","note":""},{"dayonly":0,"sid":"temple","area":"HK","n":"템플 스트리트 야시장","place":"TEMPLE","o":1,"book":"","dm":75,"pt":"조던 인근 야시장·길거리 음식(19~22시)","dur":"60~90분","fee":"입장 무료. 소비 별도","note":"현금 준비."},{"dayonly":0,"sid":"choihung","area":"HK","n":"초이홍 아파트(무지개 아파트)","place":"CHOIHUNG","o":0,"book":"","dm":40,"pt":"색색 아파트와 농구장으로 유명한 사진 명소","dur":"약 40분","fee":"입장 무료","note":""},{"dayonly":0,"sid":"heri1881","area":"HK","n":"1881 헤리티지·시계탑","place":"H1881","o":0,"book":"","dm":40,"pt":"옛 해양경찰 본부를 개조한 건물과 시계탑. 크리스마스 장식 사진","dur":"약 40분","fee":"입장 무료","note":""},{"dayonly":0,"sid":"harbourcity","area":"HK","n":"하버시티","place":"HBRC","o":0,"book":"","dm":120,"pt":"정품 브랜드 쇼핑·휴식","dur":"2~2.5시간","fee":"입장 무료. 소비 별도","note":""},{"dayonly":0,"sid":"taikwun","area":"HK","n":"Tai Kwun 대관 (구 중앙경찰서 문화공간)","place":"TAIKWUN","o":0,"book":"","dm":60,"pt":"식민지풍 옛 경찰서·감옥을 개조한 문화공간. 안뜰 사진 명소","dur":"약 60분","fee":"입장 무료(일부 전시 유료)","note":""},{"dayonly":0,"sid":"manmo","area":"HK","n":"문무묘 (Man Mo Temple)","place":"MANMO","o":0,"book":"","dm":30,"pt":"천장에 걸린 향 코일로 유명한 사원","dur":"약 30분","fee":"입장 무료","note":""},{"dayonly":0,"sid":"ifc","area":"HK","n":"IFC몰·홍콩역 크리스마스 장식","place":"IFC","o":0,"book":"","dm":60,"pt":"홍콩역 직결 대형몰. 실내라 날씨 영향 없음.","dur":"60~100분","fee":"입장 무료. 소비 별도","note":""},{"dayonly":0,"sid":"waterjet","area":"MO","n":"코타이 워터젯","place":"TPT","o":0,"book":"시간표 확인 · 예매","dm":60,"pt":"홍콩마카오 페리터미널(셩완) 출발, 타이파 도착","dur":"약 1시간","fee":"요금·수하물 공식 확인","note":""},{"dayonly":0,"sid":"venetian","area":"MO","n":"베네시안 운하 거리 (곤돌라 제외)","place":"VENE","o":0,"book":"","dm":60,"pt":"운하 쇼핑몰·천장 장식","dur":"45~60분","fee":"공용 구역 무료","note":""},{"dayonly":0,"sid":"parisian","area":"MO","n":"파리지앵 에펠탑 야경 (밖에서 사진만)","place":"PARIS","o":1,"book":"불필요","dm":30,"pt":"에펠탑 외관·조명 사진 촬영","dur":"약 30분","fee":"무료","note":""},{"dayonly":0,"sid":"cotai","area":"MO","n":"코타이 스트립 야간 산책","place":"VENE","o":1,"book":"","dm":45,"pt":"파리지앵·베네시안·런더너 일대 야간 산책","dur":"30~45분","fee":"무료","note":""},{"dayonly":0,"sid":"senado","area":"MO","n":"세나도 광장","place":"SENADO","o":1,"book":"","dm":25,"pt":"물결무늬 포장·건물 외관","dur":"25분","fee":"무료","note":""},{"dayonly":0,"sid":"stdom","area":"MO","n":"성 도미니크 성당","place":"STDOM","o":1,"book":"","dm":20,"pt":"외관·개방 시 내부","dur":"20분","fee":"일반 관람 무료","note":""},{"dayonly":0,"sid":"ruins","area":"MO","n":"성바울 유적","place":"MONTE","o":1,"book":"","dm":30,"pt":"정면 파사드·계단","dur":"30분","fee":"야외 무료","note":""},{"dayonly":0,"sid":"monte","area":"MO","n":"몬테 요새","place":"MONTE","o":1,"book":"","dm":40,"pt":"포대·구시가지 전망","dur":"40분","fee":"야외 무료. 박물관 별도","note":""},{"dayonly":0,"sid":"feli","area":"MO","n":"행복거리·릴라우 골목 산책","place":"FELI","o":1,"book":"","dm":40,"pt":"포르투갈풍 옛 골목과 릴라우 광장·만다린 하우스","dur":"약 40분","fee":"무료(내부 입장은 현지 확인)","note":""},{"dayonly":0,"sid":"mtower","area":"MO","n":"마카오 타워 전망대 (입장권만)","place":"MTOWER","o":0,"book":"입장권 사전 구매 권장","dm":70,"pt":"전망대 360° 조망","dur":"약 60~70분","fee":"입장권 약 MOP150~200(약 ₩26,000~35,000), 공식 확인","note":""},{"dayonly":0,"sid":"taipav","area":"MO","n":"타이파 빌리지·관야가","place":"TAIPAV","o":1,"book":"","dm":60,"pt":"골목·기념품·타르트","dur":"60분","fee":"산책 무료","note":""},{"dayonly":0,"sid":"wynn","area":"MO","n":"윈 팰리스 분수쇼","place":"WYNN","o":1,"book":"","dm":40,"pt":"음악 분수. 일반 18~24시 20분 간격","dur":"20~40분","fee":"관람 무료","note":""},{"dayonly":1,"sid":"manmo","area":"HK","n":"문무묘 (Man Mo Temple)","place":"MANMO","o":0,"book":"","dm":30,"pt":"할리우드로드의 도교 사원","dur":"20~30분","fee":"무료(확인)","note":"12/20 센트럴 구간에 끼워 넣기 좋음."},{"dayonly":0,"sid":"spa","area":"MO","n":"호텔 스파 (선택)","place":"CNR","o":0,"book":"","dm":90,"pt":"호텔 스파·마사지","dur":"90분","fee":"예약 필요·견적 별도","note":"저녁 이후 후보."}],"prep":[{"t":"G형(영국식 3핀) 변환 어댑터 챙기기 (멀티·USB형 권장)","due":"12/18","lv":"high","n":"홍콩·마카오 모두 G형 기준(마카오 일부 D·M형). 한국 충전기 라벨 INPUT 100-240V 확인. 고데기·드라이어는 전압 확인. 가방 맨 위에 넣어 12/19 도착 직후 충전."},{"t":"홍콩 천문대 9일 예보 확인 (12/19~12/20 중심)","due":"12/10","lv":"high","n":"야간 버스·피크 판단. 비·안개면 날짜 변경 또는 우비."},{"t":"마카오 식당 후보 (예비)","due":"참고","lv":"low","n":"쑤안라펀(澳門新口岸北京街183F 地下K鋪), 브라더 베트남 쌀국수(141 R. dos Mercadores), Mariazinha(Rua do Monte 8), Talay Thai(피셔맨즈 워프), Litoral 타이파점(Rua do Regedor, 취소). 12/22은 茘枝碗(점심)+북방관(저녁)으로 확정."},{"t":"마카오 간식·식사 후보 (미배정)","due":"참고","lv":"low","n":"고트베이커스(에그타르트·치즈플라워컵), 모찌마카오(망고모찌), 코코스헝행(코코넛 아이스크림), 골든믹스(망고사보·타로패밀리), 리힌빙실(계란토스트·밀크티), 록케이 누들(Patane, 12:30~23:00, 현금, 반도 북쪽). 위치 미확인이라 일정에 못 넣음."},{"t":"북방관 12/22 18:00 (예약 없이 그날 보고 결정)","due":"당일","lv":"low","n":"베네시안 1015호, 전화 +853 8118 8822(확인). 대기가 길면 茘枝碗 쪽 예비 식당으로. 저녁 18:00~23:00."},{"t":"茘枝碗 12/22 점심 영업시간 확인 (구글 4.7)","due":"12/10","lv":"low","n":"Tv. de São Domingos 7A, 10:30~22:00. 예약 가능 여부 확인."},{"t":"Din Tai Fung COD 12/21 17:45 (예약 없이 그날 보고)","due":"당일","lv":"low","n":"월요일 저녁 대기 확인. 점심은 만두·딤섬 피하기."},{"t":"Conrad 타이파 터미널 셔틀 운행시간·승차 위치","due":"12/14","lv":"mid","n":"12/21 11:30 도착, 12/23 09:15 출발 기준."},{"t":"옥토퍼스 카드 12/19 공항 수령 (21:00 전, 바우처 지참)","due":"12/19","lv":"mid","n":"예약 티켓 탭의 바우처로 수령. 수령 후 A21 탑승."},{"t":"옥토퍼스·HKD 현금 준비","due":"12/18","lv":"low","n":"록예딤섬·Tsim Chai Kee·란퐁유엔 등 현금/옥토퍼스만. 마카오는 옥토퍼스 통용을 가정하지 않음."},{"t":"홍콩 천문대 앱(태풍 신호) 설치","due":"12/18","lv":"low","n":"T8 이상이면 대중교통·페리 중단. 앱에서 \"태풍 T8\" 시나리오로 미리 확인."},{"t":"12/24 AEL 예매 완료 · 출발역 확인(구룡역 기준) · QR·바우처 저장","due":"당일","lv":"mid","n":"Klook 바우처 QR 캡처. 구룡역 출발 전용. 막차 00:48."}],"geo":[{"n":"홍콩섬","pts":[[114.129,22.283],[114.145,22.288],[114.152,22.2875],[114.16,22.284],[114.17,22.279],[114.186,22.28],[114.194,22.29],[114.212,22.288],[114.226,22.274],[114.233,22.256],[114.24,22.24],[114.225,22.22],[114.21,22.215],[114.19,22.225],[114.17,22.233],[114.153,22.245],[114.138,22.255],[114.125,22.265],[114.12,22.275]]},{"n":"구룡·신계","pts":[[114.158,22.307],[114.163,22.299],[114.169,22.2925],[114.176,22.295],[114.183,22.299],[114.197,22.304],[114.215,22.307],[114.23,22.312],[114.23,22.36],[114.15,22.385],[114.1,22.39],[114.05,22.38],[114.12,22.36],[114.144,22.33],[114.15,22.315]]},{"n":"란타우","pts":[[113.84,22.28],[113.88,22.31],[113.93,22.318],[113.97,22.315],[114.01,22.305],[114.04,22.285],[114.03,22.26],[114.0,22.24],[113.96,22.22],[113.9,22.205],[113.85,22.23]]},{"n":"공항섬","pts":[[113.885,22.3],[113.935,22.315],[113.945,22.302],[113.9,22.293]]},{"n":"마카오 반도","pts":[[113.53,22.19],[113.543,22.185],[113.554,22.192],[113.556,22.208],[113.548,22.215],[113.536,22.21]]},{"n":"타이파·코타이·콜로안","pts":[[113.545,22.158],[113.565,22.162],[113.588,22.162],[113.593,22.15],[113.58,22.138],[113.59,22.125],[113.57,22.11],[113.54,22.115],[113.545,22.135]]}],"labels":[["센트럴",114.158,22.2815],["침사추이",114.172,22.296],["조던",114.1715,22.309],["몽콕",114.172,22.322],["셩완",114.15,22.2895],["퉁청",113.941,22.2905],["옹핑",113.904,22.2565],["마카오 반도",113.543,22.202],["타이파",113.556,22.1555],["코타이",113.562,22.1455],["피크",114.15,22.2715]]};try{const o=JSON.parse(localStorage.getItem('tp-data')||'null');if(o&&Array.isArray(o.items)&&o.places&&Array.isArray(o.days)&&String(o.ver||'')>String(B.ver||''))return o}catch(e){}return B})();
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const fmt=m=>{m=Math.round(m);const x=((m%1440)+1440)%1440;return pad(Math.floor(x/60))+':'+pad(x%60)};
+const P=k=>D.places[k], A=i=>i.d*1440+i.s;
+const KC={flight:'#5b6770',move:'#6b7c8a',ferry:'#1a7fb0',meal:'#c0602a',cafe:'#9a7b2f',sight:'#0b6f9e',show:'#c2397a',shop:'#2f8a74',hotel:'#7566b0'};
+const KL={flight:'항공',move:'이동',ferry:'페리',meal:'식사',cafe:'카페',sight:'관광',show:'공연',shop:'쇼핑',hotel:'숙소'};
+const BASE=JSON.stringify(D.items);
+const fresh=()=>JSON.parse(BASE).map(x=>({...x,st:null}));
+const cl=l=>l.map(i=>({...i,nx:i.nx?[...i.nx]:null,alt:i.alt?{...i.alt}:null}));
+let plan=fresh(),hist=[],notes=[],unread=0,pending=null,day=1,T=1*1440+8*60+30,playing=false,timer=null,live=false,sfil='all',openId=null;
+const alive=()=>plan.filter(i=>i.st!=='dropped').sort((a,b)=>A(a)-A(b));
+const area=k=>P(k)[3]<113.7?'MO':'HK';
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
+
+/* ───── 재조정 엔진 ───── */
+function sim(L,i0){
+ for(let j=Math.max(i0+1,1);j<L.length;j++){
+  const p=L[j-1],it=L[j],req=A(p)+p.u+it.t;
+  if(it.f){ if(req>A(it)) return {i:j,type:'fixed'} }
+  else{ const ns=Math.max(req,it.d*1440+it.s0); it.s=ns-it.d*1440; const w=it.win!=null?it.win:(it.pr===2?1350:null); if(w!=null&&it.s>w){it.win=w;return {i:j,type:'win'}} }
+ }
+ return {i:-1};
+}
+function resolve(L,i0,warn){
+ for(let g=0;g<60;g++){
+  const c=sim(L,i0); if(c.i<0) return true;
+  const it=L[c.i],rng=L.slice(Math.max(i0+1,0),c.i).filter(x=>!x.f);
+  if(c.type==='win'){ if(it.pr===2){L.splice(c.i,1);continue} warn.push({t:'경고',x:`${it.n}: 허용 시각(${fmt(it.win)})을 넘었습니다`}); it.win=null; continue }
+  let cand=rng.filter(x=>x.pr===2&&x.u>Math.max(20,Math.round(x.u0*.6)));
+  if(cand.length){cand.forEach(x=>x.u=Math.max(20,Math.round(x.u0*.6)));continue}
+  cand=rng.filter(x=>x.pr===2); if(cand.length){const v=cand.sort((a,b)=>b.u-a.u)[0];L.splice(L.indexOf(v),1);continue}
+  cand=rng.filter(x=>['meal','hotel','sight'].includes(x.k)&&x.u>Math.max(20,Math.round(x.u0*.7)));
+  if(cand.length){cand.forEach(x=>x.u=Math.max(20,Math.round(x.u0*.7)));continue}
+  if(it.nx&&it.nx.length){const n=it.nx.shift();warn.push({t:'이동',x:`${it.n}: 놓쳐서 다음 편 ${fmt(n)}으로 변경`,big:1});it.s=n;it.s0=n;it.st='moved';continue}
+  warn.push({t:'경고',x:`${it.n}: 예약 시각(${fmt(A(it))})에 맞출 수 없어요. 예약을 바꾸거나 '건너뛰기'를 선택하세요`}); return false;
+ }
+ return false;
+}
+function diff(a,b){
+ const m=new Map(b.map(i=>[i.id,i])),out=[];
+ a.forEach(o=>{const n=m.get(o.id);
+  if(!n){out.push({t:'제외',x:o.n});return}
+  if(n.n!==o.n) out.push({t:'교체',x:`${o.n} → ${n.n}`});
+  else{ const dm=A(n)-A(o); if(dm) out.push({t:'이동',x:`${n.n} ${fmt(o.s)} → ${fmt(n.s)}`,mag:Math.abs(dm),pr:n.pr});
+   if(n.u<o.u) out.push({t:'단축',x:`${n.n} 체류 ${o.u}→${n.u}분`,mag:o.u-n.u,pr:n.pr}) }
+ });
+ b.filter(n=>!a.some(o=>o.id===n.id)).forEach(n=>out.push({t:'추가',x:`${n.n} (${fmt(n.s)})`}));
+ return out;
+}
+function propose(title,L,i0,extra=[]){
+ const before=cl(alive()),warn=[...extra]; resolve(L,i0,warn);
+ const d=diff(before,L),msgs=[...warn,...d];
+ if(!msgs.length){toast('바꿀 일정이 없습니다');return}
+ const big=msgs.some(m=>m.big||['제외','교체','추가','경고'].includes(m.t)||(m.mag>20&&m.pr===1)||m.t==='단축');
+ pending={title,L,msgs,big};
+ if(!big) apply(true); else {renderProposal();toast('조정 제안이 있습니다. 승인해 주세요')}
+}
+function apply(auto){
+ if(!pending||!ed()) return;
+ hist.push(JSON.stringify(plan));
+ const m=new Map(pending.L.map(i=>[i.id,i]));
+ const np=plan.map(p=>{const n=m.get(p.id); if(n) return {...n}; return p.st==='dropped'?p:{...p,st:'dropped'}});
+ pending.L.forEach(n=>{if(!plan.some(p=>p.id===n.id)) np.push({...n})});
+ plan=np; notes.unshift({T,title:pending.title,msgs:pending.msgs,auto:!!auto}); unread++;
+ toast((auto?'자동 조정: ':'적용: ')+pending.title); pending=null; renderAll();
+}
+const curIdx=L=>{let k=-1;L.forEach((x,i)=>{if(A(x)<=T)k=i});return k};
+function evDelay(m){ if(!ed())return;
+ const L=cl(alive()),i=curIdx(L); if(i<0){toast('아직 첫 일정 전입니다');return}
+ const inside=T<A(L[i])+L[i].u; let extra=[];
+ if(inside){L[i].u+=m;extra.push({t:'지연',x:`'${L[i].n}' 종료가 ${m}분 늦어집니다`})}
+ else if(L[i+1]){L[i+1].t+=m;extra.push({t:'지연',x:`'${L[i+1].n}'까지 이동이 ${m}분 늦어집니다`})}
+ else {toast('남은 일정이 없습니다');return}
+ propose(`${m}분 지연`,L,i,extra);
+}
+function swap(L,it){
+ const a=it.alt,g=it.g; Object.assign(it,{n:a.n,p:a.p,t:a.t??it.t,u:a.u??it.u,k:a.k||it.k,o:0,st:'swapped',alt:null,nx:null});
+ if(g) for(let j=L.length-1;j>=0;j--) if(L[j]!==it&&L[j].g===g) L.splice(j,1);
+}
+function evWeather(kind){ if(!ed())return;
+ const L=cl(alive()),i0=curIdx(L),extra=[]; let n=0;
+ L.filter(x=>A(x)>T&&x.alt&&x.o).forEach(it=>{
+  const isG=!!it.g;
+  if(kind==='rain'&&isG){extra.push({t:'경고',x:`${it.n}: 비·시야 불량 가능. 운휴 공지 확인`});return}
+  if(kind==='wind'&&!isG) return;
+  if(it.f){extra.push({t:'경고',x:`${it.n}: 예약된 고정 일정입니다. 대안 제안 → ${it.alt.n}`});return}
+  swap(L,it);n++;
+ });
+ if(kind==='t8') L.filter(x=>A(x)>T&&(x.k==='ferry'||x.k==='flight')).forEach(f=>extra.push({t:'경고',x:`${f.n}: T8 발령 시 운항 중단. 대체 교통·연기 확인`}));
+ if(!n&&!extra.length){toast('교체할 실외 일정이 없습니다');return}
+ propose({rain:'비 예보',wind:'강풍·옹핑 운휴',t8:'태풍 T8'}[kind],L,Math.max(i0,0),extra);
+}
+function evDrop(id,mode){ if(!ed())return;
+ const L=cl(alive()),i=L.findIndex(x=>x.id===id); if(i<0)return; const it=L[i],i0=Math.max(curIdx(L),0);
+ if(mode==='closed'&&it.alt&&!it.f) swap(L,it); else if(mode==='closed'&&it.alt&&it.f){toast('고정 일정은 직접 변경하세요. 대안: '+it.alt.n);return} else L.splice(i,1);
+ propose(`${it.n} ${mode==='closed'?'문 닫음':'건너뜀'}`,L,Math.min(i0,Math.max(i-1,0)));
+}
+function evAdd(sid){ if(!ed())return;
+ const s=D.sights.find(x=>x.sid===sid),L=cl(alive()); let best=null;
+ for(let d=0;d<7;d++){const X=L.filter(i=>i.d===d);
+  for(let j=0;j<X.length;j++){const a=X[j],b=X[j+1]; if(a.k==='flight'||area(a.p)!==s.area||(b&&area(b.p)!==s.area)) continue;
+   const st=A(a)+a.u+15,en=st+s.dm,room=b?A(b)-b.t-5-en:d*1440+(s.dayonly?1050:1350)-en;
+   if(st>=d*1440+540&&en<=d*1440+(s.dayonly?1050:1320)&&room>=0&&(!best||room>best.room)) best={d,st,room,j:L.indexOf(a)}}}
+ if(!best){toast('들어갈 여유 시간이 없습니다');return}
+ L.push({id:'x'+Date.now(),d:best.d,s:best.st-best.d*1440,s0:best.st-best.d*1440,u:s.dm,u0:s.dm,t:15,k:'sight',n:s.n,p:s.place,f:0,pr:2,o:s.o||0,sid:s.sid,note:'후보에서 추가',alt:null,g:null,nx:null,win:null,st:'added'});
+ L.sort((a,b)=>A(a)-A(b)); propose(`${s.n} 추가`,L,Math.max(best.j,0));
+}
+function undo(){ if(!ed())return; if(!hist.length){toast('되돌릴 변경이 없습니다');return} plan=JSON.parse(hist.pop()); pending=null; notes.unshift({T,title:'직전 변경 되돌림',msgs:[],auto:true}); renderAll(); toast('되돌렸습니다') }
+function reset(){ if(!ed())return; hist.push(JSON.stringify(plan)); plan=fresh(); plan.forEach(p=>{p._sd='__x'}); pending=null; notes.unshift({T,title:'원안으로 복원',msgs:[],auto:true}); renderAll(); toast('원안으로 복원했습니다') }
+
+/* ───── 현재 상태·위치 ───── */
+function status(){
+ const L=alive(); if(!L.length) return {};
+ let i=-1; L.forEach((x,k)=>{if(A(x)<=T)i=k});
+ if(i<0) return {phase:'before',next:L[0],L};
+ const it=L[i],nx=L[i+1];
+ if(T<A(it)+it.u) return {phase:'at',cur:it,next:nx,i,L};
+ if(!nx) return {phase:'after',cur:it,i,L};
+ return {phase:T>=A(nx)-nx.t?'transit':'wait',cur:it,next:nx,i,L};
+}
+function posNow(){
+ const s=status(),L=s.L||[]; if(!L.length) return null;
+ const lerp=(a,b,f)=>[a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f];
+ if(s.phase==='before') return P(L[0].p).slice(2);
+ if(s.phase==='at'){const it=s.cur;
+  if(['move','ferry','flight'].includes(it.k)&&s.i>0){const f=Math.min(1,(T-A(it))/Math.max(it.u,1));return lerp(P(L[s.i-1].p),P(it.p),f)}
+  return P(it.p).slice(2)}
+ if(s.phase==='wait'||s.phase==='after') return P(s.cur.p).slice(2);
+ const nx=s.next,f=Math.min(1,(T-(A(nx)-nx.t))/Math.max(nx.t,1)); return lerp(P(s.cur.p),P(nx.p),f);
+}
+
+/* ───── 지도 (외부 타일 사용 불가 → 개략 SVG) ───── */
+let proj=null;
+function renderMap(){
+ const el=$('#map'),W=el.clientWidth||340,H=el.clientHeight||260,L=alive().filter(i=>i.d===day);
+ const ppl=typeof locDots==='function'?locDots():[],pts=(L.length?L:[{p:'P148'}]).map(i=>P(i.p)).concat(ppl.map(d=>[0,'',d.la,d.lo])),la=pts.map(p=>p[2]),lo=pts.map(p=>p[3]);
+ const cx=Math.cos(22.3*Math.PI/180),dx=Math.max((Math.max(...lo)-Math.min(...lo))*cx,.035),dy=Math.max(Math.max(...la)-Math.min(...la),.035);
+ const k=Math.min((W-72)/dx,(H-72)/dy),mLo=(Math.max(...lo)+Math.min(...lo))/2,mLa=(Math.max(...la)+Math.min(...la))/2;
+ const X=v=>W/2+(v-mLo)*cx*k,Y=v=>H/2-(v-mLa)*k; proj={X,Y,W,H};
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+ D.geo.forEach(g=>s+=`<path class="land" d="M${g.pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('L')}Z"/>`);
+ D.labels.forEach(l=>{const x=X(l[1]),y=Y(l[2]);if(x>10&&x<W-10&&y>10&&y<H-10)s+=`<text class="lbl" x="${x}" y="${y}" text-anchor="middle">${l[0]}</text>`});
+ const xy=L.map(i=>[X(P(i.p)[3]),Y(P(i.p)[2])]),seen={};
+ xy.forEach((q,n)=>{const key=q.map(Math.round).join();seen[key]=(seen[key]||0)+1;q[0]+=(seen[key]-1)*10;q[1]-=(seen[key]-1)*6});
+ if(xy.length>1) s+=`<path d="M${xy.map(q=>q.join(',')).join('L')}" fill="none" stroke="var(--route)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>`;
+ const st=status(),curId=st.cur&&st.cur.d===day?st.cur.id:null,nxId=st.next&&st.next.d===day?st.next.id:null;
+ L.forEach((it,n)=>{const q=xy[n],c=KC[it.k]||'#555',ring=it.id===nxId?'var(--warn)':it.id===curId?'var(--brand)':'transparent';
+  s+=`<g data-id="${it.id}" style="cursor:pointer"><circle cx="${q[0]}" cy="${q[1]}" r="12" fill="${c}" stroke="${ring}" stroke-width="3"/><text x="${q[0]}" y="${q[1]+4}" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">${n+1}</text></g>`});
+ ppl.forEach(d=>{const x=X(d.lo),y=Y(d.la),old=Date.now()-d.t>600000;s+=`<g opacity="${old?.5:1}"><circle cx="${x}" cy="${y}" r="10" fill="${d.me?'var(--brand)':'#8e44ad'}" stroke="#fff" stroke-width="3"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">${esc(d.n.slice(0,1))}</text><text class="lbl" x="${x}" y="${y+24}" text-anchor="middle">${esc(d.n)}${old?' '+agoS(d.t):''}</text></g>`});
+ s+=`<g id="me" style="display:none"><circle class="me-pulse" r="10" fill="var(--alert)"/><circle r="6" fill="var(--alert)" stroke="#fff" stroke-width="2"/></g></svg><span class="note">개략 지도 · 위치는 근사치</span>`;
+ el.innerHTML=s; $$('#map g[data-id]').forEach(g=>g.onclick=()=>focusRow(g.dataset.id)); setMe();
+}
+function setMe(){
+ const me=$('#me'); if(!me||!proj) return; const p=posNow();
+ if(!p||Math.floor(T/1440)!==day){me.style.display='none';return}
+ const x=proj.X(p[1]),y=proj.Y(p[0]); if(x<0||y<0||x>proj.W||y>proj.H){me.style.display='none';return}
+ me.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);me.style.display='block';
+}
+
+/* ───── 렌더 ───── */
+function renderDays(){
+ $('#days').innerHTML=D.days.map(d=>`<button class="chip" data-d="${d.d}" aria-pressed="${d.d===day}">${d.label} ${d.dow}<small>${esc(d.title)}</small></button>`).join('');
+ $$('#days .chip').forEach(b=>b.onclick=()=>{day=+b.dataset.d;const f=alive().find(i=>i.d===day);T=day*1440+(f?Math.max(0,f.s-20):480);renderAll()});
+}
+function renderClock(){
+ const dy=Math.floor(T/1440),dd=D.days[Math.min(6,Math.max(0,dy))];
+ $('#clk').textContent=`${dd.label} ${dd.dow} ${fmt(T)}`; $('#sl').value=((T%1440)+1440)%1440;
+ $('#play').textContent=playing?'일시정지':'재생';{const m=$('#mode');if(m){m.textContent=(canEdit()?'':'보기 전용 · ')+(live?'실시간':'시연 모드');m.className='badge'+(live?' live':'')}} $('#live').setAttribute('aria-pressed',live);
+ $('#clkhelp').textContent=live?'실시간(홍콩 시각) 기준으로 움직입니다.':'시연용 가상 시각입니다. 슬라이더·재생으로 하루를 돌려볼 수 있고, 여행 중에는 "실시간"을 켜세요.';
+}
+const enc=encodeURIComponent;
+const gq=k=>'https://www.google.com/maps/search/?api=1&query='+enc(P(k)[1]);
+const hav=(a,b)=>{const r=Math.PI/180,x=(b[3]-a[3])*r*Math.cos(22.3*r),y=(b[2]-a[2])*r;return 6371*Math.sqrt(x*x+y*y)};
+const gdir=(it,from)=>'https://www.google.com/maps/dir/?api=1&destination='+enc(P(it.p)[1])+'&travelmode='+((from&&hav(P(from.p),P(it.p))<0.9)?'walking':'transit');
+function dayRoute(){
+ const L=alive().filter(i=>i.d===day).map(i=>i.p).filter((p,i,a)=>i===0||p!==a[i-1]); if(!L.length) return null;
+ const far=Math.max(...L.map(k=>hav(P(L[0]),P(k)))); if(far>12) return null;
+ if(L.length<2) return gq(L[0]);
+ let m=L.slice(1,-1); if(m.length>8) m=m.filter((_,i)=>i%Math.ceil(m.length/8)===0).slice(0,8);
+ return 'https://www.google.com/maps/dir/?api=1&origin='+enc(P(L[0])[1])+'&destination='+enc(P(L[L.length-1])[1])+(m.length?'&waypoints='+m.map(k=>enc(P(k)[1])).join('%7C'):'')+'&travelmode=walking';
+}
+let showPast=false;
+function renderNow(){
+ const s=status(),el=$('#now'),nx=s.next,cur=s.cur; let lab='',big='',meta='',bar='',extra='',tgt=null,from=null;
+ if(s.phase==='before'){lab='여행 시작 전';big=nx.n;meta=`${fmt(A(nx))} 시작`;tgt=nx}
+ else if(s.phase==='after'||!s.phase){lab='일정 종료';big='수고하셨습니다'}
+ else if(s.phase==='at'){const left=A(cur)+cur.u-T,pc=100*(T-A(cur))/cur.u;lab='지금';big=cur.n;meta=`${fmt(A(cur))}–${fmt(A(cur)+cur.u)} · ${left}분 남음`;bar=`<div class="bar"><i style="width:${pc}%"></i></div>`;tgt=nx||cur;from=nx?cur:null;
+  if(nx) extra=`<div class="nx">다음 · ${fmt(A(nx))} ${esc(nx.n)}${nx.t?` (출발 ${fmt(A(nx)-nx.t)})`:''}</div>`}
+ else if(s.phase==='transit'){lab='이동 중';big='→ '+nx.n;meta=`도착 예정 ${fmt(A(nx))} (${A(nx)-T}분 뒤)`;tgt=nx;from=cur}
+ else{const m=A(nx)-nx.t-T;lab='다음 일정';big=nx.n;meta=`${fmt(A(nx))} 시작 · ${A(nx)-T}분 뒤`;tgt=nx;from=cur;
+  if(m<=10&&m>=0) extra=`<div class="go">${m}분 후 출발하세요 (이동 ${nx.t}분)</div>`;else if(nx.t) extra=`<div class="nx">${fmt(A(nx)-nx.t)}에 출발하면 됩니다 (이동 ${nx.t}분)</div>`}
+ const ch=plan.filter(i=>i.st).length;
+ el.innerHTML=`<span class="lab">${lab}</span><div class="big">${esc(big)}</div><div class="meta">${meta}</div>${bar}${extra}
+ <div class="hbar">${tgt?`<a class="hb pri" href="${gdir(tgt,from)}" target="_blank" rel="noopener">길찾기 · ${esc(P(tgt.p)[0].slice(0,14))}</a><a class="hb" href="${gq(tgt.p)}" target="_blank" rel="noopener">지도에서 보기</a>`:''}
+ <button class="hb wide" id="trouble">문제가 생겼어요 (지연·날씨·휴무)</button></div>${ch?`<div class="meta">원안 대비 변경 ${ch}건</div>`:''}`;
+}
+function renderTimeline(){
+ const s=status(),all=plan.filter(i=>i.d===day).sort((a,b)=>A(a)-A(b)),isToday=Math.floor(T/1440)===day;
+ const pastN=isToday?all.filter(i=>i.st!=='dropped'&&T>=A(i)+i.u).length:0,hide=!showPast&&pastN>1;
+ $('#pastbtn').textContent=pastN>1?(showPast?'지난 일정 접기':`지난 일정 ${pastN}개 보기`):'';
+ let prev=null;
+ $('#tl').innerHTML=all.map(it=>{
+  const dr=it.st==='dropped',end=A(it)+it.u,past=!dr&&T>=end,now=!dr&&T>=A(it)&&T<end,nxt=s.next&&s.next.id===it.id&&!now;
+  let slack='';if(!dr&&prev){const sl=A(it)-(A(prev)+prev.u)-it.t;if(sl>=30)slack=` · 여유 ${sl}분`} const from=dr?prev:prev; if(!dr)prev=it;
+  if(hide&&past) return '';
+  const st=it.st==='swapped'?'대체됨':it.st==='moved'?'변경됨':it.st==='added'?'추가됨':dr?'제외':(it.u<it.u0?'단축':(A(it)!==it.d*1440+it.s0?'시각 변경':''));
+  return `<li class="it ${past?'past':''} ${now?'now':''} ${nxt?'next':''} ${dr?'dropped':''} ${openId===it.id?'open':''}" id="r-${it.id}" data-id="${it.id}">
+   <div class="rail"><i class="dot" style="--c:${KC[it.k]}"></i></div>
+   <div class="rb"><div class="r1"><span class="rt">${fmt(it.s)}</span><span class="rd">${it.u}분</span>${now?'<span class="bd2 now">지금</span>':''}${it.f?'<span class="bd2 fx">시간 고정</span>':''}${it.pr===2?'<span class="bd2">선택</span>':''}${st?`<span class="bd2 st">${st}</span>`:''}</div>
+   <div class="rn">${esc(it.n)}</div><div class="rm">${KL[it.k]} · ${esc(P(it.p)[0])}${it.t&&!dr?` · 이동 ${it.t}분`:''}${slack}${it.o?' · 실외':''}</div>
+   <div class="ex">${it.tk?`<p><b>티켓:</b> ${esc(it.tk)}</p>`:''}${it.mv?`<p>이동: ${esc(it.mv)}</p>`:''}${it.note?`<p>${esc(it.note)}</p>`:''}${it.alt?`<p>비·강풍이면: ${esc(it.alt.n)}</p>`:''}
+    <div class="seg"><a class="btn mini" href="${gdir(it,prev&&prev!==it?prev:null)}" target="_blank" rel="noopener">길찾기</a><a class="btn mini" href="${gq(it.p)}" target="_blank" rel="noopener">지도에서 보기</a>
+    ${dr?'':`<button class="btn mini" data-act="skip">건너뛰기</button><button class="btn mini" data-act="closed">문 닫음</button>`}</div></div></div></li>`}).join('');
+ $$('#tl .it').forEach(r=>r.onclick=e=>{const a=e.target.dataset.act;if(a){evDrop(r.dataset.id,a);return}if(e.target.closest('a'))return;openId=openId===r.dataset.id?null:r.dataset.id;renderTimeline()});
+ const dr=dayRoute(),b=$('#dayroute');if(dr){b.href=dr;b.hidden=false}else b.hidden=true;
+}
+function focusRow(id){const it=plan.find(i=>i.id===id);openId=id;renderTimeline();const r=$('#r-'+id);if(r)r.scrollIntoView({block:'center',behavior:'smooth'})}
+function renderProposal(){
+ const el=$('#proposal'); if(!pending){el.innerHTML='';return}
+ const cls={제외:'x',경고:'x',교체:'m',이동:'m',단축:'m',지연:'m',추가:'o'};
+ el.innerHTML=`<div class="card prop"><h2>조정 제안 · ${esc(pending.title)}</h2><ul>${pending.msgs.map(m=>`<li><span class="pill ${cls[m.t]||''}">${m.t}</span><span>${esc(m.x)}</span></li>`).join('')}</ul>
+ <div class="seg"><button class="btn pri" id="ok">적용</button><button class="btn" id="no">취소</button></div></div>`;
+ $('#ok').onclick=()=>apply(false); $('#no').onclick=()=>{pending=null;renderProposal()};
+}
+function renderVar(){
+ const up=alive().filter(i=>A(i)>T).slice(0,8);
+ {const ev=$('#evi'),h=up.map(i=>`<option value="${i.id}">${fmt(i.s)} ${esc(i.n.slice(0,22))}</option>`).join('')||'<option value="">남은 일정 없음</option>';if(ev.dataset.h!==h){const c=ev.value;ev.innerHTML=h;ev.dataset.h=h;if([...ev.options].some(o=>o.value===c))ev.value=c}}
+ const cls={제외:'x',경고:'x',교체:'m',이동:'m',단축:'m',지연:'m',추가:'o'};
+ $('#log').innerHTML=notes.length?notes.map(n=>`<li><span class="pill ${n.auto?'o':'m'}">${n.auto?'자동':'승인'}</span><div><b>${esc(n.title)}</b> <span class="due">${fmt(n.T)}</span>${n.msgs.map(m=>`<div class="help">${m.t} · ${esc(m.x)}</div>`).join('')}</div></li>`).join(''):'<li class="help">아직 변경이 없습니다.</li>';
+ $('#bc').textContent=unread;$('#bc').style.display=unread?'inline':'none';
+}
+function assigned(sid){return plan.filter(i=>i.st!=='dropped'&&(i.sid||'').split(',').includes(sid))}
+function renderSights(){
+ const fs=[['all','전체'],['HK','홍콩'],['MO','마카오'],['cand','후보(미배정)']];
+ $('#sfilter').innerHTML=fs.map(f=>`<button class="chip" data-f="${f[0]}" aria-pressed="${sfil===f[0]}">${f[1]}</button>`).join('');
+ $$('#sfilter .chip').forEach(b=>b.onclick=()=>{sfil=b.dataset.f;renderSights()});
+ const rows=D.sights.filter(s=>{const a=assigned(s.sid).length;return sfil==='all'||(sfil==='cand'?!a:s.area===sfil)});
+ $('#slist').innerHTML=rows.map(s=>{const a=assigned(s.sid),q='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(D.places[s.place][1]);
+  const when=a.length?a.map(i=>`${D.days[i.d].label} ${fmt(i.s)}`).join(', '):'미배정';
+  return `<div class="card sc"><h3>${esc(s.n)} <span class="tag">${s.area==='HK'?'홍콩':'마카오'}</span> ${s.o?'<span class="tag">실외</span>':'<span class="tag">실내</span>'} ${s.book?`<span class="tag st">${esc(s.book)}</span>`:''}</h3>
+  <span class="m">${a.length?'일정 '+when:'<b>미배정 후보</b>'} · 소요 ${esc(s.dur||'')}</span><span>${esc(s.pt||'')}</span><span class="m">요금 ${esc(s.fee||'공식 확인')}</span>${s.note?`<span class="m">${esc(s.note)}</span>`:''}
+  <div class="seg"><a class="btn mini" href="${q}" target="_blank" rel="noopener">구글 지도</a>${a.length?'':`<button class="btn mini pri" data-add="${s.sid}">일정에 추가</button>`}</div></div>`}).join('');
+ $$('#slist [data-add]').forEach(b=>b.onclick=()=>evAdd(b.dataset.add));
+}
+const DC={act:['#0b6f9e','활동'],mv:['#6b7c8a','이동'],meal:['#c0602a','식사'],hot:['#7566b0','숙소'],free:['#9fb3c1','여유']};
+function dayStats(d){
+ const x=alive().filter(i=>i.d===d); if(!x.length) return null;
+ const sum=(f,g)=>x.filter(f).reduce((a,i)=>a+g(i),0);
+ const act=sum(i=>['sight','show','shop','cafe'].includes(i.k),i=>i.u),meal=sum(i=>i.k==='meal',i=>i.u),hot=sum(i=>i.k==='hotel',i=>i.u),
+  mv=sum(i=>['move','ferry'].includes(i.k),i=>i.u)+sum(i=>i.k!=='flight',i=>i.t),
+  fl=sum(i=>i.k==='flight',i=>i.u),span=A(x[x.length-1])+x[x.length-1].u-A(x[0]),
+  free=Math.max(0,span-sum(()=>1,i=>i.u)-sum(()=>1,i=>i.t)),den=act+mv+meal+hot+free,ten=den?(act+mv)/den:0;
+ return {act,mv,meal,hot,free,fl,ten,n:x.length};
+}
+function renderDist(){
+ $('#leg').innerHTML=Object.values(DC).map(c=>`<span><b style="background:${c[0]}"></b>${c[1]}</span>`).join('');
+ $('#dlist').innerHTML=D.days.map(d=>{const s=dayStats(d.d);if(!s)return'';
+  const tot=s.act+s.mv+s.meal+s.hot+s.free,seg=(k,v)=>`<i style="width:${100*v/tot}%;background:${DC[k][0]}" title="${DC[k][1]} ${v}분"></i>`;
+  const lv=s.ten>=.68?['t','빡빡']:s.ten>=.5?['n','보통']:['e','여유'],fx=d.d===6?`항공 ${s.fl}분`:(s.fl?`항공·대기 ${s.fl}분 별도`:'');
+  return `<div class="card dist"><div class="top"><h2>${d.label} ${d.dow} · ${esc(d.title)}</h2><span class="lv ${lv[0]}">${lv[1]} ${Math.round(s.ten*100)}%</span></div>
+  <div class="stk">${seg('act',s.act)}${seg('mv',s.mv)}${seg('meal',s.meal)}${seg('hot',s.hot)}${seg('free',s.free)}</div>
+  <div class="help">활동 ${s.act} · 이동 ${s.mv} · 식사 ${s.meal} · 숙소 ${s.hot} · 여유 ${s.free}분 ${fx?'· '+fx:''}</div></div>`}).join('');
+}
+function renderOff(){
+ let st={};try{st=JSON.parse(localStorage.getItem('tp-off')||'{}')}catch(e){}
+ const U=(la,lo,z)=>`https://www.google.com/maps/@${la},${lo},${z}z`;
+ const ck=(k,l)=>`<label class="chk"><input type="checkbox" data-off="${k}" ${st[k]?'checked':''}><span>${l}</span></label>`;
+ $('#offcard').innerHTML=`<h2>구글 오프라인 지도 준비</h2><p class="help">웹앱이 지도를 직접 내려받을 수는 없어서, 구글 지도 앱에 받아 두고 이 앱의 "길찾기·지도에서 보기" 버튼이 그 앱을 열도록 연결했습니다.</p>
+ <div class="step"><b>1</b><span>숙소 Wi-Fi에서 구글 지도 앱 → 프로필 사진 → <b style="display:inline;background:none;color:inherit">오프라인 지도</b> → <b style="display:inline;background:none;color:inherit">나만의 지도 선택</b>.</span></div>
+ <div class="step"><b>2</b><span>홍콩 전체(홍콩섬·구룡·란타우)와 마카오를 각각 크게 잡아 저장. 아래 버튼으로 해당 지역을 바로 엽니다.</span></div>
+ <div class="seg"><a class="btn" href="${U(22.30,114.12,10)}" target="_blank" rel="noopener">홍콩 열기</a><a class="btn" href="${U(22.16,113.56,12)}" target="_blank" rel="noopener">마카오 열기</a></div>
+ <div class="step"><b>3</b><span>비행기 모드를 켜고 "Page148 Hotel" 같은 장소를 검색해 보세요. 검색이 되면 준비 완료입니다.</span></div>
+ ${ck('hk','홍콩 지도 저장 완료')}${ck('mo','마카오 지도 저장 완료')}${ck('test','비행기 모드에서 장소 검색 확인')}
+ <div class="warnbox">오프라인 지도에서는 지도 보기, 내 위치, 저장된 지역 안의 장소 검색이 됩니다. 대중교통·도보 길찾기는 인터넷이 필요한 경우가 많으니, 이동 시간은 이 앱의 일정(이동 N분)을 참고하세요.</div>`;
+ $$('#offcard [data-off]').forEach(c=>c.onchange=()=>{st[c.dataset.off]=c.checked;try{localStorage.setItem('tp-off',JSON.stringify(st))}catch(e){}});
+}
+function renderPrep(){
+ const DK=['12/19 토','12/20 일','12/21 월','12/22 화','12/23 수','12/24 목','12/25 금'];
+ {const W=D.way;if(W)$('#waylist').innerHTML=W.map(g=>`<details style="margin:6px 0"><summary><b>${esc(g[0])}</b></summary>${g[1].map(x=>`<p class="help" style="margin:6px 0 2px"><b>${esc(x[0])}</b><br>${esc(x[1])}</p>`).join('')}</details>`).join('')}
+ {const M=D.mtr;if(M)$('#mtrlist').innerHTML=M.map(x=>`<details style="margin:6px 0"><summary><b>${esc(x[0])}</b></summary><p class="help" style="margin:4px 0 8px">${esc(x[1])}</p></details>`).join('')}
+ {const B=D.budget;if(B){$('#bhelp').textContent=B.rate;const row=(a,b,c)=>`<tr><td>${esc(a)}</td><td>${esc(b||'')}</td><td>${esc(c||'')}</td></tr>`;$('#blist').innerHTML=`<table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th colspan=3 align=left>선결제</th></tr>${B.paid.map(x=>row(x[0],x[1])).join('')}<tr><th colspan=3 align=left>현지 예상</th></tr>${B.local.map(x=>row(x[0],x[1],x[2])).join('')}<tr><th colspan=3 align=left>결제 수단</th></tr>${B.pay.map(x=>row(x[0],x[1],x[2])).join('')}</table><ul class="help">${B.tips.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`}}
+ $('#tklist').innerHTML=(D.tickets||[]).map(k=>`<div class="card" style="margin:8px 0"><div><b>${esc(DK[k.d]||'')} ${esc(k.s)}</b> <span class="pill">${esc(k.status)}</span></div><div><b>${esc(k.title)}</b></div><div class="help">${esc(k.detail)} · ${esc(k.pax)}${k.price?' · '+esc(k.price):''}</div><div class="help">취소: ${esc(k.cancel)}${k.note?' · '+esc(k.note):''}</div></div>`).join('')||'<p class="help">아직 없음</p>';
+ renderOff();
+ setTimeout(()=>{if(window.applyRole)applyRole()},0);
+ let st={};try{st=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+ const lvn={urgent:'긴급',high:'높음',mid:'보통',low:'낮음'},lvc={urgent:'x',high:'m',mid:'',low:'o'};
+ $('#plist').innerHTML=D.prep.map((p,i)=>`<label class="card chk ${st[i]?'done':''}"><input type="checkbox" data-i="${i}" ${st[i]?'checked':''}><div><div class="tt2"><b>${esc(p.t)}</b> <span class="pill ${lvc[p.lv]}">${lvn[p.lv]}</span> <span class="due">${esc(p.due)}</span></div><div class="help">${esc(p.n)}</div></div></label>`).join('');
+ const dn=Object.values(st).filter(Boolean).length;$('#pprog').textContent=`${dn} / ${D.prep.length} 완료 · 기한이 가까운 순서`;
+ $$('#plist input').forEach(c=>c.onchange=()=>{st[c.dataset.i]=c.checked;try{localStorage.setItem('tp-prep',JSON.stringify(st))}catch(e){}if(SYNC.on&&SYNC.prep)SYNC.prep(c.dataset.i,c.checked);renderPrep()});
+}
+function renderAll(){renderDays();renderClock();renderMap();renderNow();renderTimeline();renderProposal();renderVar();renderSights();renderDist();save()}
+let lastSave=0;
+function tick(){renderClock();renderNow();renderTimeline();setMe();renderVar();if(Date.now()-lastSave>5000)save()}
+
+/* ───── 이벤트 ───── */
+$$('.tabs button').forEach(b=>b.onclick=()=>{$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('.tab').forEach(t=>t.id.startsWith('t-')&&t.classList.toggle('on',t.id==='t-'+b.dataset.t));if(b.dataset.t==='more'){unread=0;renderVar()}if(b.dataset.t==='plan')renderMap();window.scrollTo(0,0)});
+$('#bell').onclick=()=>$('.tabs button[data-t="more"]').click();
+$('#undo').onclick=undo;$('#reset').onclick=reset;
+$('#sl').oninput=e=>{live=false;T=Math.floor(T/1440)*1440+(+e.target.value);tick()};
+$('#play').onclick=()=>{live=false;playing=!playing;clearInterval(timer);if(playing)timer=setInterval(()=>{T+=+$('#spd').value;const nd=Math.min(6,Math.floor(T/1440));if(nd!==day){day=nd;renderAll()}else tick()},1000);renderClock()};
+$('#live').onclick=()=>{if(live){live=false;clearInterval(timer)}else if(!startLive())toast('여행 기간(12/19–12/25 홍콩 시각)이 아닙니다. 시연 모드를 사용하세요');renderAll()};
+$$('[data-delay]').forEach(b=>b.onclick=()=>evDelay(+b.dataset.delay));
+$$('[data-wx]').forEach(b=>b.onclick=()=>evWeather(b.dataset.wx));
+$('#evskip').onclick=()=>{const v=$('#evi').value;if(v)evDrop(v,'skip')};
+$('#evclose').onclick=()=>{const v=$('#evi').value;if(v)evDrop(v,'closed')};
+window.addEventListener('resize',()=>renderMap());
+
+/* ───── 일정 파일 업데이트 ───── */
+{const v=D.ver||'';{const g=document.getElementById('vtag');if(g){const q=String(v);g.textContent=q.length>=12?'v'+q.slice(4,6)+'/'+q.slice(6,8)+' '+q.slice(8,10)+':'+q.slice(10,12):'v'+q}}{const q=String(v);$('#updv').textContent='현재 버전 '+(q.length>=12?q.slice(0,4)+'-'+q.slice(4,6)+'-'+q.slice(6,8)+' '+q.slice(8,10)+':'+q.slice(10,12):q)+' (맨 위 제목 아래 v표시와 같으면 최신)'}
+ $('#updf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.items)||!o.places||!Array.isArray(o.days)||!o.ver)throw 0;
+  if(String(o.ver)<=String(D.ver||'')){toast('이미 같거나 더 새로운 버전입니다');return}
+  localStorage.setItem('tp-data',JSON.stringify(o));toast('업데이트했습니다. 다시 불러옵니다');setTimeout(()=>location.reload(),900)}catch(x){toast('올바른 schedule.json 파일이 아닙니다')}e.target.value=''};
+ $('#updr').onclick=()=>{try{localStorage.removeItem('tp-data')}catch(e){}toast('기본 일정으로 되돌립니다');setTimeout(()=>location.reload(),900)}}
+/* ───── 저장·복원·설치 ───── */
+const SK='tp-state-v1';let VER=0;for(const c of BASE)VER=(VER*31+c.charCodeAt(0))|0;
+const snapshot=()=>({v:VER,plan,notes:notes.slice(0,40),hist:hist.slice(-10),day,T:live?null:T,unread});
+function save(){lastSave=Date.now();try{localStorage.setItem(SK,JSON.stringify(snapshot()))}catch(e){}if(SYNC.on&&SYNC.soon)SYNC.soon()}
+function restore(o){if(!o||o.v!==VER||!Array.isArray(o.plan))return false;plan=o.plan;notes=o.notes||[];hist=o.hist||[];day=o.day??day;if(o.T!=null)T=o.T;unread=o.unread||0;return true}
+function load(){try{return restore(JSON.parse(localStorage.getItem(SK)||'null'))}catch(e){return false}}
+function startLive(){const t0=Date.UTC(2026,11,19)-8*3600000,m=(Date.now()-t0)/60000;if(m<0||m>7*1440)return false;
+ live=true;playing=false;clearInterval(timer);T=Math.floor(m);day=Math.floor(T/1440);
+ timer=setInterval(()=>{T=Math.floor((Date.now()-t0)/60000);const nd=Math.min(6,Math.floor(T/1440));if(nd!==day){day=nd;renderAll()}else tick()},15000);return true}
+$('#bkx').onclick=async()=>{let pr={};try{pr=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+ const s=JSON.stringify({...snapshot(),prep:pr}),ta=$('#bkt');ta.hidden=false;ta.value=s;ta.select();
+ try{await navigator.clipboard.writeText(s);toast('복사했습니다. 메모 앱 등에 붙여넣어 보관하세요')}catch(e){toast('아래 글자를 전체 복사해 보관하세요')}};
+$('#bki').onclick=()=>{if(!ed())return;const ta=$('#bkt');if(ta.hidden||!ta.value.trim()){ta.hidden=false;ta.value='';ta.placeholder='백업 글자를 붙여넣고 "가져오기"를 다시 누르세요';ta.focus();return}
+ try{const o=JSON.parse(ta.value);if(!restore(o)){toast('이 버전과 맞지 않는 백업입니다');return}
+  if(o.prep)try{localStorage.setItem('tp-prep',JSON.stringify(o.prep))}catch(e){}
+  ta.hidden=true;renderPrep();renderAll();toast('백업을 불러왔습니다')}catch(e){toast('백업 형식이 올바르지 않습니다')}};
+let dip=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('#inst').hidden=false});
+$('#inst').onclick=async()=>{if(!dip)return;dip.prompt();await dip.userChoice;dip=null;$('#inst').hidden=true};
+window.addEventListener('appinstalled',()=>{$('#inst').hidden=true});
+const net=()=>{$('#net').textContent=navigator.onLine?'':' · 오프라인'};window.addEventListener('online',net);window.addEventListener('offline',net);net();
+window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+const restored=load();startLive();renderAll();renderPrep();if(restored)toast('저장된 일정을 불러왔습니다');
+
+const openSheet=()=>{renderVar();$('#sheet').hidden=false},closeSheet=()=>{$('#sheet').hidden=true};
+document.addEventListener('click',e=>{
+ if(e.target.closest('#trouble'))openSheet();
+ else if(e.target.closest('#sheetbg,#sheetx'))closeSheet();
+ else if(e.target.closest('#sheet button[data-delay],#sheet button[data-wx],#evskip,#evclose')){setTimeout(()=>{closeSheet();window.scrollTo({top:0,behavior:'smooth'})},60)}
+ else if(e.target.closest('#offhelp')){$('.tabs button[data-t="prep"]').click()}
+});
+$('#pastbtn').onclick=()=>{showPast=!showPast;renderTimeline()};
+function setZ(z){document.documentElement.style.setProperty('--z',z);$$('.zbtn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.z==z));try{localStorage.setItem('tp-z',z)}catch(e){}renderMap()}
+$$('.zbtn').forEach(b=>b.onclick=()=>setZ(b.dataset.z));
+{let z='1';try{z=localStorage.getItem('tp-z')||'1'}catch(e){}setZ(z)}
+
+/* ───── 변경 공유 링크 (서버 없음) ───── */
+const b64e=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+const SHK=['s','s0','u','t','n','p','k','o','st','nx','win','alt','g','f','pr'];
+function shareObj(){
+ const c=[];plan.forEach(p=>{const d=itemDiff(p);if(d)c.push(d)});
+ let pr={};try{pr=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+ return {v:VER,c,p:Object.keys(pr).filter(k=>pr[k]).map(Number)};
+}
+function planFrom(o){
+ const L=fresh(),m=new Map(L.map(i=>[i.id,i]));
+ o.c.forEach(d=>{if(d.a){L.push({...d.a});return}const it=m.get(d.i);if(it)Object.keys(d).forEach(k=>{if(k!=='i')it[k]=d[k]})});
+ return L;
+}
+const shareCode=()=>b64e(JSON.stringify(shareObj()));
+async function sendShare(){
+ const code=shareCode(),o=shareObj(),web=/^https?:/.test(location.protocol),url=web?location.href.split('#')[0]+'#s='+code:'TP1.'+code,
+  txt='TripPilot 일정 변경 '+(o.c.length?o.c.length+'건':'(변경 없음)');
+ $('#shinfo').textContent=`변경 ${o.c.length}건 · 체크 ${o.p.length}건 · ${url.length}자`+(web?'':' · 이 앱은 파일로 열려 있어 링크 대신 글자로 보냅니다');
+ try{if(web&&navigator.share){await navigator.share({title:'TripPilot',text:txt,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(url);toast('복사했습니다. 카톡에 붙여넣어 보내세요')}
+ catch(e){const i=$('#shin');i.value=url;i.select();toast('입력칸의 글자를 복사해 보내세요')}
+}
+let inbox=null;
+function receive(raw){
+ if(/#j=|^\s*TPJ\./.test(String(raw||''))){joinFrom(raw);return}
+ try{
+  let c=String(raw||'').trim();if(c.includes('#s='))c=c.split('#s=')[1];c=c.replace(/^TP1\./,'').replace(/\s+/g,'');
+  const o=JSON.parse(b64d(c));
+  if(o.v!==VER){toast('앱 버전이 달라 받을 수 없어요. 두 폰 모두 최신 앱을 쓰세요');return}
+  const np=planFrom(o),by=(a,b)=>A(a)-A(b),msgs=diff(cl(alive()).sort(by),np.filter(i=>i.st!=='dropped').sort(by));
+  let pr={};try{pr=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+  const newChecks=o.p.filter(k=>!pr[k]);
+  if(!msgs.length&&!newChecks.length){toast('이미 같은 일정입니다');return}
+  inbox={np,o,msgs,newChecks};renderInbox();
+ }catch(e){toast('받은 글자를 읽을 수 없어요')}
+}
+function renderInbox(){
+ const el=$('#inbox');if(!inbox){el.innerHTML='';return}
+ const cls={제외:'x',경고:'x',교체:'m',이동:'m',단축:'m',추가:'o'};
+ el.innerHTML=`<div class="card prop"><h2>상대방이 보낸 변경 · 일정 ${inbox.msgs.length}건${inbox.newChecks.length?` · 체크 ${inbox.newChecks.length}건`:''}</h2>
+ <ul>${inbox.msgs.slice(0,12).map(m=>`<li><span class="pill ${cls[m.t]||''}">${m.t}</span><span>${esc(m.x)}</span></li>`).join('')}${inbox.msgs.length>12?`<li class="help">…외 ${inbox.msgs.length-12}건</li>`:''}</ul>
+ <p class="help">적용하면 내 일정이 상대 일정으로 바뀝니다. 되돌리기로 복구할 수 있어요.</p>
+ <div class="seg"><button class="btn pri" id="inok">적용</button><button class="btn" id="inno">무시</button></div></div>`;
+ $('#inok').onclick=()=>{
+  if(!ed())return;
+  hist.push(JSON.stringify(plan));plan=inbox.np;
+  let pr={};try{pr=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+  inbox.o.p.forEach(k=>pr[k]=true);try{localStorage.setItem('tp-prep',JSON.stringify(pr))}catch(e){}
+  notes.unshift({T,title:'상대방 변경 받음',msgs:inbox.msgs,auto:false});unread++;inbox=null;pending=null;renderInbox();renderPrep();renderAll();toast('상대방 일정을 적용했습니다')};
+ $('#inno').onclick=()=>{inbox=null;renderInbox()};
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+$('#shsend').onclick=sendShare;
+$('#shget').onclick=()=>{const v=$('#shin').value;if(!v.trim()){toast('받은 링크를 붙여넣어 주세요');return}receive(v);$('#shin').value=''};
+{const h=location.hash;if(/^#[sj]=/.test(h)){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}receive(h)}}
+window.addEventListener('hashchange',()=>{const h=location.hash;if(/^#[sj]=/.test(h)){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}receive(h)}});
+
+/* ───── 두 사람 위치 공유 (ntfy.sh, 방 코드 = 토픽) ───── */
+try{LOC.id=localStorage.getItem('tp-lid')||'';if(!LOC.id){LOC.id=Math.random().toString(36).slice(2,8);localStorage.setItem('tp-lid',LOC.id)}}catch(e){LOC.id=LOC.id||Math.random().toString(36).slice(2,8)}
+const inHK=(la,lo)=>la>22.0&&la<22.7&&lo>113.4&&lo<114.5;
+const hvm=(a,b,c,d)=>{const r=Math.PI/180;return 6371000*Math.hypot((d-b)*r*Math.cos(a*r),(c-a)*r)};
+const lurl=()=>'https://ntfy.sh/tpl-'+LOC.room;
+const agoS=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'방금':m+'분 전'};
+function locDots(){const o=[],now=Date.now();
+ if(LOC.on&&LOC.last&&inHK(LOC.last.la,LOC.last.lo))o.push({la:LOC.last.la,lo:LOC.last.lo,n:LOC.name,t:LOC.last.t,me:1});
+ Object.values(LOC.peers).forEach(p=>{if(now-p.t<1800000&&inHK(p.la,p.lo))o.push({...p,me:0})});return o}
+function locUi(){const e=$('#locst');if(!e)return;const b=$('#locon');if(b)b.textContent=LOC.on?'끄기':'켜기';
+ if(!LOC.on){e.textContent=LOC.err||'꺼짐';return}
+ const ps=Object.values(LOC.peers).sort((a,b)=>b.t-a.t)[0];let s='내 위치 전송 중'+(LOC.last?'':' (위치 확인 중…)');
+ if(LOC.err)s=LOC.err;
+ if(ps){s+=' · '+ps.n+' '+agoS(ps.t);if(LOC.last)s+=' · 거리 '+(()=>{const d=hvm(LOC.last.la,LOC.last.lo,ps.la,ps.lo);return d<1000?Math.round(d)+'m':(d/1000).toFixed(1)+'km'})()}
+ else s+=' · 상대 위치 대기';
+ if(LOC.last&&!inHK(LOC.last.la,LOC.last.lo))s+=' · 내 위치가 홍콩·마카오 밖이라 지도에는 안 보여요(현지에서 표시)';
+ if(ps&&!inHK(ps.la,ps.lo))s+=' · 상대도 홍콩·마카오 밖';
+ e.textContent=s}
+function locSend(force){if(!LOC.on||!LOC.last)return;const n=Date.now();if(!force&&n-LOC.sent<20000)return;LOC.sent=n;
+ if(DBM&&LOC.uid){DBM.doc('loc/'+LOC.uid).set({n:LOC.name,la:+LOC.last.la.toFixed(6),lo:+LOC.last.lo.toFixed(6),t:LOC.last.t}).catch(()=>{});return}
+ fetch(lurl(),{method:'POST',body:JSON.stringify({i:LOC.id,n:LOC.name,la:+LOC.last.la.toFixed(6),lo:+LOC.last.lo.toFixed(6),t:LOC.last.t})}).catch(()=>{})}
+function locStop(){if(LOC.wid!=null){navigator.geolocation.clearWatch(LOC.wid);LOC.wid=null}if(LOC.es){LOC.es.close();LOC.es=null}clearInterval(LOC.hb);if(DBM&&LOC.uid&&LOC.on)DBM.doc('loc/'+LOC.uid).delete().catch(()=>{});LOC.on=false;LOC.err='';locSave();locUi();renderMap()}
+function locSave(){try{localStorage.setItem('tp-loc',JSON.stringify({room:LOC.room,name:LOC.name,on:LOC.on}))}catch(e){}}
+function locStart(){
+ LOC.name=($('#locname').value.trim()||'나').slice(0,6);LOC.room=$('#locroom').value.trim();
+ if(!DBM&&(LOC.room.length<16||/[^\w-]/.test(LOC.room))){toast('방 코드는 영문·숫자 16자 이상이에요 ("새 방 코드"를 누르세요)');return}
+ if(!navigator.geolocation){toast('이 기기는 위치 기능을 지원하지 않아요');return}
+ LOC.on=true;LOC.err='';LOC.peers={};locSave();locUi();
+ LOC.wid=navigator.geolocation.watchPosition(p=>{LOC.err='';LOC.last={la:p.coords.latitude,lo:p.coords.longitude,t:Date.now()};locSend();locUi();renderMap()},
+  e=>{LOC.err=e.code===1?'위치 권한이 거부됐어요. 브라우저 설정에서 허용하세요':'위치를 가져올 수 없어요';locUi()},{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
+ LOC.hb=setInterval(()=>{locSend(true);locUi()},60000);
+ if(DBM){const un=DBM.collection('loc').onSnapshot(s=>{const o={};s.docs.forEach(d=>{if(d.id===LOC.uid)return;const q=d.data();if(q&&typeof q.la==='number'&&typeof q.lo==='number')o[d.id]={la:q.la,lo:q.lo,n:String(q.n||'상대').slice(0,6),t:q.t||0}});LOC.peers=o;locUi();renderMap()},()=>{LOC.err='위치 공유에 접근할 수 없어요(공유 권한 확인)';locUi()});LOC.es={close:un}}
+ else try{const es=new EventSource(lurl()+'/sse?since=15m');LOC.es=es;
+  es.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(x){return}if(!m||m.event!=='message')return;let q;try{q=JSON.parse(m.message)}catch(x){return}
+   if(!q||q.i===LOC.id||typeof q.la!=='number'||typeof q.lo!=='number')return;LOC.peers[q.i]={la:q.la,lo:q.lo,n:String(q.n||'상대').slice(0,6),t:q.t||Date.now()};locUi();renderMap()};
+  es.onerror=()=>{if(LOC.on&&!LOC.err){LOC.err='';$('#locst').textContent='연결이 끊겼어요. 인터넷 연결 시 자동 재시도'}}}catch(e){}
+}
+{const sv=(()=>{try{return JSON.parse(localStorage.getItem('tp-loc')||'null')}catch(e){return null}})();
+ if(sv){$('#locname').value=sv.name||'';$('#locroom').value=sv.room||''}
+ $('#locon').onclick=()=>LOC.on?locStop():locStart();
+ $('#locnew').onclick=()=>{if(LOC.on)locStop();{const v=newRoom();$('#locroom').value=v;const s=$('#srm');if(s)s.value=v}toast('새 방 코드를 만들었어요. 초대 링크를 상대에게 보내세요')};
+ $('#loccopy').onclick=()=>{const r=$('#locroom').value.trim();if(r.length<20){toast('먼저 [새 방 코드]를 눌러 방을 만드세요');return}
+  if(!SYNC.on||SYNC.room!==r){if(!syncConnect('https://ntfy.sh',r,true))return}
+  $('#sinv').click()};
+ const joinL=()=>{const m=/^#l=([\w-]{16,})/.exec(location.hash);if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  if(LOC.on)locStop();$('#locroom').value=m[1];toast('방 코드를 넣었어요. 더보기에서 연결하세요')};
+ joinL();window.addEventListener('hashchange',joinL);
+ if(sv&&sv.on&&sv.room&&!(window.claude&&window.claude.use))setTimeout(locStart,800);locUi()}
+
+/* ───── 실시간 동기화 (Firebase Realtime Database REST + SSE) ───── */
+const BASEM=new Map(D.items.map(i=>[i.id,i]));
+function itemDiff(p){
+ const b=BASEM.get(p.id);
+ if(!b){const {ts,_sd,_dts,...r}=p;return {a:r}}
+ const d={i:p.id};let n=0;SHK.forEach(k=>{if(JSON.stringify(p[k]??null)!==JSON.stringify(b[k]??null)){d[k]=p[k]??null;n++}});
+ return n?d:null;
+}
+Object.assign(SYNC,{es:null,url:'',room:'',timer:null,bt:null,batch:null,known:new Set(),first:true,pushing:false,retry:null});
+const okUrl=u=>/^https:\/\/ntfy\.sh$/.test(u)||/^http:\/\/localhost:\d+$/.test(u);
+const turl=()=>'https://ntfy.sh/tps-'+SYNC.room;const DEV=LOC.id;
+async function tx(rec){const out=[];let cur={},len=0;Object.keys(rec).forEach(k=>{const l=JSON.stringify(rec[k]).length+k.length+8;if(len+l>3300&&Object.keys(cur).length){out.push(cur);cur={};len=0}cur[k]=rec[k];len+=l});if(Object.keys(cur).length)out.push(cur);
+ for(const c of out){const r=await fetch(turl(),{method:'POST',body:JSON.stringify({i:DEV,v:VER,r:c})});if(!r.ok)throw new Error('http '+r.status)}}
+function sStat(s){const e=$('#sstat');if(e)e.textContent=s;const b=$('#syncb');if(b)b.textContent=SYNC.on?(s.startsWith('연결됨')?' · 동기화':s.startsWith('오프')?' · 동기화 대기':' · 동기화 중'):''}
+const nowS=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+async function pushDirty(){
+ if(!SYNC.on||SYNC.pushing||SYNC.role==='view')return;
+ const rec={},marks=[];
+ plan.forEach(p=>{const s=JSON.stringify(itemDiff(p));
+  if(s!==(p._dts??'null')){p.ts=Date.now();p._dts=s}
+  if(s!==p._sd&&!(p._sd===undefined&&s==='null')){const ts=p.ts||Date.now();p.ts=ts;rec['items/'+p.id]={d:s,ts};marks.push([p,s])}});
+ const ids=new Set(plan.map(p=>p.id));
+ SYNC.known.forEach(id=>{if(!ids.has(id)){rec['items/'+id]={d:'{"del":1}',ts:Date.now()};marks.push([id,null])}});
+ if(!marks.length)return;
+ SYNC.pushing=true;
+ try{await tx(rec);
+  marks.forEach(([p,s])=>{if(typeof p==='string')SYNC.known.delete(p);else{p._sd=s;if(p.id.startsWith('x'))SYNC.known.add(p.id)}});
+  sStat('연결됨 · 마지막 전송 '+nowS());
+ }catch(e){sStat('오프라인 · 연결되면 자동 전송');clearTimeout(SYNC.retry);SYNC.retry=setTimeout(pushDirty,8000)}
+ SYNC.pushing=false;
+}
+SYNC.soon=()=>{clearTimeout(SYNC.timer);SYNC.timer=setTimeout(pushDirty,700)};
+SYNC.prep=(i,v)=>{if(SYNC.role==='view')return;tx({['prep/'+i]:v}).catch(()=>sStat('오프라인 · 연결되면 자동 전송'))};
+function applyRemoteItem(id,rec){
+ if(!rec||typeof rec!=='object')return false;
+ const ts=rec.ts||0,i=plan.findIndex(x=>x.id===id);
+ if(i>=0&&ts<=(plan[i].ts||0))return false;
+ let d=null;try{d=rec.d?JSON.parse(rec.d):null}catch(e){return false}
+ if(d&&d.del){if(i>=0)plan.splice(i,1);SYNC.known.delete(id);return true}
+ let np;
+ if(d&&d.a)np={...d.a};
+ else{const b=BASEM.get(id);if(!b)return false;np={...JSON.parse(JSON.stringify(b)),st:null};if(d)Object.keys(d).forEach(k=>{if(k!=='i')np[k]=d[k]})}
+ np.ts=ts;np._sd=rec.d||'null';np._dts=np._sd;
+ if(i>=0)plan[i]=np;else plan.push(np);
+ if(id.startsWith('x'))SYNC.known.add(id);
+ return true;
+}
+function applyTree(tr){
+ if(!tr)return;
+ if(tr.v&&tr.v!==VER){sStat('앱 버전이 달라요. 두 폰 모두 최신 앱을 쓰세요');syncStop();return}
+ const it=tr.items||{};Object.keys(it).forEach(id=>{if(applyRemoteItem(id,it[id]))SYNC.batch.n++});
+ let pr=tr.prep;if(pr){if(Array.isArray(pr)){const o={};pr.forEach((v,k)=>{if(v!=null)o[k]=v});pr=o}
+  let st={};try{st=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+  Object.keys(pr).forEach(k=>{if(!!st[k]!==!!pr[k]){st[k]=!!pr[k];SYNC.batch.prep=1}});
+  try{localStorage.setItem('tp-prep',JSON.stringify(st))}catch(e){}}
+}
+function onEv(e){
+ let m;try{m=JSON.parse(e.data)}catch(x){return}
+ if(!m)return;const path=m.path||'/',data=m.data;
+ if(!SYNC.batch)SYNC.batch={before:cl(alive()),n:0,prep:0};
+ let tr=null;
+ if(path==='/')tr=data;
+ else{const seg=path.split('/').filter(Boolean);
+  if(seg[0]==='items')tr={items:seg.length===1?data:{[seg[1]]:seg.length===2?data:null}};
+  else if(seg[0]==='prep')tr={prep:seg.length===1?data:{[seg[1]]:data}};
+  else if(seg[0]==='v')tr={v:data}}
+ applyTree(tr);
+ clearTimeout(SYNC.bt);SYNC.bt=setTimeout(flushBatch,300);
+}
+function flushBatch(){
+ const b=SYNC.batch;SYNC.batch=null;if(!b)return;
+ const first=SYNC.first;SYNC.first=false;
+ if(first){
+  let st={};try{st=JSON.parse(localStorage.getItem('tp-prep')||'{}')}catch(e){}
+  const mine={};Object.keys(st).forEach(k=>{if(st[k])mine['prep/'+k]=true});
+  if(SYNC.role!=='view'&&Object.keys(mine).length)tx(mine).catch(()=>{});
+  sStat('연결됨 · 동기화 완료 '+nowS());
+ }
+ if(b.n&&!first){
+  const msgs=diff(b.before,cl(alive()));
+  notes.unshift({T,title:'상대방이 일정을 바꿨어요',msgs,auto:false});unread++;
+  toast('상대방이 일정을 바꿨어요'+(msgs[0]?': '+msgs[0].x.slice(0,24):''));
+  sStat('연결됨 · 변경 받음 '+nowS());
+ }
+ if(b.n||b.prep||first){renderAll();renderPrep()}
+ if(first)pushDirty();
+}
+function syncStop(keepCfg){
+ if(SYNC.es){SYNC.es.close();SYNC.es=null}
+ SYNC.on=false;clearTimeout(SYNC.timer);clearTimeout(SYNC.retry);
+ if(!keepCfg)sStat('연결 안 됨');
+}
+function syncStart(){
+ syncStop(true);if(!SYNC.url||!SYNC.room)return;
+ SYNC.on=true;SYNC.first=true;SYNC.vset=0;SYNC.batch=null;sStat('연결 중…');
+ const es=new EventSource(turl()+'/sse?since=all');SYNC.es=es;
+ es.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(x){return}if(!m||m.event!=='message')return;let q;try{q=JSON.parse(m.message)}catch(x){return}
+  if(!q||q.i===DEV||!q.r)return;if(!SYNC.batch)SYNC.batch={before:cl(alive()),n:0,prep:0};
+  const tr={items:{},prep:{},v:q.v};Object.keys(q.r).forEach(k=>{const p=k.split('/');if(p[0]==='items')tr.items[p[1]]=q.r[k];else if(p[0]==='prep')tr.prep[p[1]]=q.r[k]});
+  applyTree(tr);clearTimeout(SYNC.bt);SYNC.bt=setTimeout(flushBatch,300)};
+ es.onopen=()=>{if(SYNC.first){sStat('연결 중…');if(!SYNC.batch)SYNC.batch={before:cl(alive()),n:0,prep:0};clearTimeout(SYNC.bt);SYNC.bt=setTimeout(flushBatch,1500)}else sStat('연결됨 · '+nowS())};
+ es.onerror=()=>sStat('오프라인 · 연결되면 자동 동기화');
+}
+function syncConnect(url,room,quiet,role){
+ url=String(url||'').trim().replace(/\/+$/,'');room=String(room||'').trim();
+ if(!okUrl(url)){toast('Firebase 데이터베이스 주소 형식이 아니에요');return false}
+ if(room.length<20||/[.$#\[\]\/]/.test(room)){toast('방 코드는 20자 이상이어야 해요 ("새 방 코드"를 누르세요)');return false}
+ role=role||SYNC.sel||'edit';SYNC.role=role;SYNC.url=url;SYNC.room=room;try{localStorage.setItem('tp-sync',JSON.stringify({url,room,role}))}catch(e){}
+ if(role==='view'){plan=fresh();hist=[];notes=[];pending=null;inbox=null;renderInbox()}
+ $('#sdb').value=url;$('#srm').value=room;{const lr=$('#locroom');if(lr)lr.value=room}syncStart();applyRole();if(!quiet)toast(role==='view'?'보기 전용으로 연결합니다':'동기화에 연결합니다');return true;
+}
+const newRoom=()=>{const a=new Uint8Array(14);crypto.getRandomValues(a);return [...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,24)};
+$('#srnew').onclick=()=>{const v=newRoom();$('#srm').value=v;$('#locroom').value=v};$('#srm').addEventListener('input',()=>{$('#locroom').value=$('#srm').value});$('#locroom').addEventListener('input',()=>{$('#srm').value=$('#locroom').value});
+$('#sconn').onclick=()=>syncConnect($('#sdb').value,$('#srm').value);
+$('#sdis').onclick=()=>{syncStop();SYNC.role='edit';applyRole();try{localStorage.removeItem('tp-sync')}catch(e){}toast('동기화를 껐습니다. 일정은 이 폰에 그대로 남아 있어요')};
+$('#sinv').onclick=async()=>{
+ if(!SYNC.url||!SYNC.room){toast('먼저 연결해 주세요');return}
+ const code=b64e(JSON.stringify({u:SYNC.url,r:SYNC.room,m:'e'})),web=/^https?:/.test(location.protocol),url=web?location.href.split('#')[0]+'#j='+code:'TPJ.'+code;
+ try{if(web&&navigator.share){await navigator.share({title:'TripPilot 동기화 초대',text:'TripPilot 동기화 초대',url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(url);toast('초대 링크를 복사했습니다. 동행자에게만 보내세요')}catch(e){const i=$('#shin');i.value=url;i.select();toast('입력칸의 글자를 복사해 보내세요')}
+};
+function joinFrom(raw){
+ try{let c=String(raw);c=c.includes('#j=')?c.split('#j=')[1]:c.replace(/^\s*TPJ\./,'');const o=JSON.parse(b64d(c.replace(/\s+/g,'')));
+  if(!okUrl(o.u)||!o.r){toast('초대 링크가 올바르지 않아요');return}
+  const el=$('#inbox');
+  el.innerHTML=`<div class="card prop"><h2>동기화 초대</h2><p class="help">${o.m==='v'?'보기 전용으로 참여할까요? 편집하는 폰의 일정이 이 폰에 자동으로 나타납니다. 이 폰에서는 일정을 바꿀 수 없어요.':'동기화 방에 참여할까요? 두 폰의 일정이 자동으로 맞춰집니다.'}</p><div class="seg"><button class="btn pri" id="jok">참여</button><button class="btn" id="jno">취소</button></div></div>`;
+  $('#jok').onclick=()=>{el.innerHTML='';if(syncConnect(o.u,o.r,true,o.m==='v'?'view':'edit')){$('.tabs button[data-t="more"]').click();toast('일정이 연결됐어요. 위치도 보려면 [위치 공유 켜기]를 누르세요')}};
+  $('#jno').onclick=()=>{el.innerHTML=''};window.scrollTo({top:0,behavior:'smooth'});
+ }catch(e){toast('초대 링크를 읽을 수 없어요')}
+}
+window.addEventListener('online',()=>{if(SYNC.on)pushDirty()});
+function applyRole(){
+ const v=!canEdit();document.body.classList.toggle('viewer',v);$('#vban').hidden=!v;
+ $$('#plist input').forEach(c=>c.disabled=v);
+ $$('.rbtn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===(SYNC.on?SYNC.role:(SYNC.sel||'edit'))));
+ const m=$('#mode');if(m)m.textContent=(v?'보기 전용 · ':'')+(live?'실시간':'시연 모드');
+}
+$$('.rbtn').forEach(b=>b.onclick=()=>{SYNC.sel=b.dataset.role;if(!SYNC.on)applyRole();else toast('역할을 바꾸려면 "끊기" 후 다시 연결하세요')});
+const _ra=renderAll;renderAll=function(){_ra();applyRole()};
+applyRole();
+{let c=null;try{c=JSON.parse(localStorage.getItem('tp-sync')||'null')}catch(e){}if(c&&c.room){c.url='https://ntfy.sh';$('#sdb').value=c.url;$('#srm').value=c.room;SYNC.url=c.url;SYNC.room=c.room;SYNC.role=c.role||'edit';SYNC.sel=SYNC.role;syncStart()}}
+
+/* ───── 자동 동기화·위치 (claude.ai 아티팩트 db: 같은 링크를 연 사람끼리 자동 연결) ───── */
+(async()=>{
+ if(!(window.claude&&window.claude.use))return;
+ let db=null,us=null;try{db=await claude.use('db')}catch(e){}if(!db)return;
+ try{us=await claude.use('user')}catch(e){}
+ try{LOC.uid=us&&us.id?await us.id():null}catch(e){LOC.uid=null}
+ DBM=db;
+ {const hide=s=>{const e=$(s);if(e)e.style.display='none'};['#synccard','#sharecard','#locroom','#locnew','#loccopy'].forEach(hide);
+  const lc=$('#loccard');if(lc){const w=lc.querySelector('.warnbox');if(w)w.textContent='이 앱을 같이 쓰는 사람끼리 자동으로 연결됩니다. 방 코드나 초대 링크는 필요 없습니다. [켜기]를 누른 폰의 위치만 공유되고, [끄기]로 언제든 멈춥니다.';const p=lc.querySelector('.help');if(p)p.textContent='켜면 내 위치가 이 앱을 연 동행자의 지도에 표시됩니다. 앱을 열어 둔 동안만 전송됩니다.'}}
+ let canW=true;try{if(us&&us.can){const c=await us.can('data.write');if(c===false)canW=false}}catch(e){}
+ SYNC.on=true;SYNC.role=canW?'edit':'view';SYNC.room='db';SYNC.url='db';SYNC.first=true;SYNC.batch=null;
+ tx=async function(rec){for(const k of Object.keys(rec)){const p=k.split('/'),v=rec[k];
+   if(p[0]==='items')await db.doc('items/'+p[1]).set({d:v.d,ts:v.ts,by:DEV});
+   else if(p[0]==='prep')await db.doc('prep/'+p[1]).set({v:!!v,by:DEV})}};
+ const got=tr=>{if(!SYNC.batch)SYNC.batch={before:cl(alive()),n:0,prep:0};applyTree(tr);clearTimeout(SYNC.bt);SYNC.bt=setTimeout(flushBatch,300)};
+ const bad=()=>sStat('오프라인 · 연결되면 자동 동기화');
+ sStat('연결 중…');
+ db.collection('items').onSnapshot(s=>{const tr={items:{}};s.docs.forEach(d=>{const q=d.data();if(q&&q.d!==undefined)tr.items[d.id]={d:q.d,ts:q.ts}});got(tr)},bad);
+ db.collection('prep').onSnapshot(s=>{const tr={prep:{}};s.docs.forEach(d=>{const q=d.data();if(q)tr.prep[d.id]=!!q.v});got(tr)},bad);
+ applyRole();
+ {let sv=null;try{sv=JSON.parse(localStorage.getItem('tp-loc')||'null')}catch(e){}if(sv&&sv.on&&LOC.uid)setTimeout(locStart,600)}
+})();
+$('#updnow').onclick=async()=>{const m=$('#updmsg');m.textContent='최신 버전을 확인하는 중…';
+ try{if('serviceWorker' in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.update().catch(()=>{})));if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}}catch(e){}
+ m.textContent='새로 불러옵니다…';setTimeout(()=>{try{location.reload()}catch(e){m.textContent='새로고침해 주세요'}},400)};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>

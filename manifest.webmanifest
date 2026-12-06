@@ -1,0 +1,2 @@
+{"name":"TripPilot 홍콩·마카오","short_name":"TripPilot","description":"홍콩·마카오 여행 일정 비서","lang":"ko","start_url":"./","scope":"./","display":"standalone","launch_handler":{"client_mode":["navigate-existing","auto"]},"handle_links":"preferred","orientation":"portrait","background_color":"#050f33","theme_color":"#050f33",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
